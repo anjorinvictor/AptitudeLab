@@ -17,7 +17,7 @@ export function OptionList({ name, options, selected, onSelect, plain = false }:
     return (
       <fieldset>
         <legend className="sr-only">Answer options</legend>
-        <div className="grid grid-cols-5 gap-4">
+        <div className="grid grid-cols-3 gap-3 min-[480px]:grid-cols-5 lg:gap-4">
           {options.map((o) => {
             const on = selected === o.id;
             return (

@@ -46,13 +46,20 @@ export function ExhibitView({ exhibit }: { exhibit: Exhibit }) {
     <section className="print-break">
       <h3 className="mb-3 text-[15px] font-semibold leading-snug text-ink">{exhibit.title}</h3>
       {exhibit.type === 'table' && <DataTable columns={exhibit.columns} rows={exhibit.rows} />}
-      {exhibit.type === 'bar' &&
-        (exhibit.horizontal ? (
-          <HorizontalBarChart categories={exhibit.categories} series={exhibit.series} unit={exhibit.unit} valueSuffix={exhibit.valueSuffix} />
-        ) : (
-          <BarChart categories={exhibit.categories} series={exhibit.series} unit={exhibit.unit} valueSuffix={exhibit.valueSuffix} />
-        ))}
-      {exhibit.type === 'line' && <LineChart categories={exhibit.categories} series={exhibit.series} unit={exhibit.unit} valueSuffix={exhibit.valueSuffix} />}
+      {(exhibit.type === 'bar' || exhibit.type === 'line') && (
+        // On a phone the chart keeps a readable size and can be swiped sideways.
+        <div className="-mx-1 overflow-x-auto px-1">
+          <div className="min-w-[500px]">
+            {exhibit.type === 'line' ? (
+              <LineChart categories={exhibit.categories} series={exhibit.series} unit={exhibit.unit} valueSuffix={exhibit.valueSuffix} />
+            ) : exhibit.horizontal ? (
+              <HorizontalBarChart categories={exhibit.categories} series={exhibit.series} unit={exhibit.unit} valueSuffix={exhibit.valueSuffix} />
+            ) : (
+              <BarChart categories={exhibit.categories} series={exhibit.series} unit={exhibit.unit} valueSuffix={exhibit.valueSuffix} />
+            )}
+          </div>
+        </div>
+      )}
       {exhibit.type === 'pie' && <PieChart slices={exhibit.slices} />}
       {exhibit.type === 'image' && <img src={exhibit.src} alt={exhibit.alt} className="w-full" />}
       {'note' in exhibit && exhibit.note && <p className="mt-3 text-[13px] text-muted">{exhibit.note}</p>}

@@ -60,10 +60,10 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <TopBar onHome={onHome} />
-      <main className="mx-auto w-full max-w-[1080px] flex-1 px-8 py-12">
+      <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 sm:px-8 py-8 sm:py-12">
         <section className="panel overflow-hidden" aria-labelledby="result-heading">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <div className="p-8">
+            <div className="p-5 sm:p-8">
               <p className="text-[14px] text-muted">Results for</p>
               <h1 id="result-heading" className="text-[28px] font-semibold leading-tight tracking-[-0.01em]">
                 {attempt.candidate}
@@ -102,7 +102,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
               {attempt.autoSubmitted && <p className="mt-6 text-[14px] font-medium text-warn">Time ran out, so your test was submitted automatically.</p>}
             </div>
 
-            <dl className="border-t border-line bg-[#fafafa] p-8 text-[15px] lg:border-l lg:border-t-0">
+            <dl className="border-t border-line bg-[#fafafa] p-5 text-[15px] sm:p-8 lg:border-l lg:border-t-0">
               {[
                 ['Total questions', String(s.total)],
                 ['Correct answers', String(s.correct)],
@@ -119,7 +119,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
             </dl>
           </div>
 
-          <div className="no-print flex flex-wrap gap-3 border-t border-line px-8 py-5">
+          <div className="no-print flex flex-wrap gap-3 border-t border-line px-4 sm:px-8 py-5">
             <a href="#review" className="btn btn-primary">
               Review answers
             </a>
@@ -148,7 +148,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
               </h2>
               <p className="mt-1 text-[15px] text-ink-soft">Every question with the correct answer and a worked explanation.</p>
             </div>
-            <div className="no-print flex rounded-[8px] border border-line bg-paper p-1" role="tablist" aria-label="Filter questions">
+            <div className="no-print grid grid-cols-2 gap-1 rounded-[8px] border border-line bg-paper p-1 min-[480px]:flex" role="tablist" aria-label="Filter questions">
               {filters.map(([f, label]) => (
                 <button
                   key={f}
@@ -156,7 +156,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
                   role="tab"
                   aria-selected={filter === f}
                   onClick={() => setFilter(f)}
-                  className={`tabular rounded-[6px] px-3.5 py-1.5 text-[14px] font-medium transition-colors ${filter === f ? 'bg-ink text-white' : 'text-ink-soft hover:bg-hover'}`}
+                  className={`tabular rounded-[6px] px-3 py-1.5 text-[14px] font-medium whitespace-nowrap transition-colors ${filter === f ? 'bg-ink text-white' : 'text-ink-soft hover:bg-hover'}`}
                 >
                   {label} <span className={filter === f ? 'text-white/70' : 'text-muted'}>{counts[f]}</span>
                 </button>

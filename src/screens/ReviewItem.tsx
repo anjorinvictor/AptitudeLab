@@ -33,7 +33,7 @@ export function ReviewItem({ number, question: q, given, status }: Props) {
 
   return (
     <article className="print-break rounded-[10px] border border-line bg-paper" aria-labelledby={`rq-${q.id}`}>
-      <header className="flex items-center justify-between gap-4 border-b border-line px-6 py-4">
+      <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
         <h3 id={`rq-${q.id}`} className="text-[15px] font-semibold">
           Question {number}
         </h3>
@@ -57,7 +57,7 @@ export function ReviewItem({ number, question: q, given, status }: Props) {
           </div>
         )}
 
-        <ul className={hasFigures ? 'mt-5 grid max-w-[640px] grid-cols-5 gap-3' : 'mt-5 space-y-2'}>
+        <ul className={hasFigures ? 'mt-5 grid max-w-[640px] grid-cols-3 gap-3 min-[480px]:grid-cols-5' : 'mt-5 space-y-2'}>
           {q.options.map((o) => {
             const isAnswer = o.id === q.answer;
             const isGiven = o.id === given;

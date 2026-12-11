@@ -49,7 +49,7 @@ export function InstructionsScreen({ category, difficulty, onBack, onStart, onHo
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <TopBar onHome={onHome} />
-      <main className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-[minmax(0,1fr)_320px] gap-10 px-8 py-14">
+      <main className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_320px] px-4 sm:px-8 py-8 sm:py-14">
         <section>
           <button type="button" onClick={onBack} className="btn btn-ghost btn-sm -ml-3 text-ink-soft">
             <ArrowLeft className="size-4" aria-hidden /> Change difficulty
@@ -72,7 +72,7 @@ export function InstructionsScreen({ category, difficulty, onBack, onStart, onHo
         </section>
 
         <aside className="self-start">
-          <div className="panel sticky top-8 p-6">
+          <div className="panel p-5 sm:p-6 lg:sticky lg:top-8">
             <h2 className="text-[18px] font-semibold">{a.title}</h2>
             <dl className="mt-5 space-y-3 text-[15px]">
               {[

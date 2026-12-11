@@ -26,7 +26,7 @@ export function Brand({ onHome, compact = false }: { onHome?: () => void; compac
 export function SiteFooter() {
   return (
     <footer className="no-print border-t border-line bg-paper">
-      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-8 py-6 text-[13px] text-muted">
+      <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-3 px-4 sm:px-8 py-6 text-[13px] text-muted">
         <p>
           Built by <span className="font-semibold text-ink">Anjorin Olamide</span>
         </p>
@@ -39,9 +39,9 @@ export function SiteFooter() {
 export function TopBar({ onHome, right }: { onHome: () => void; right?: React.ReactNode }) {
   return (
     <header className="no-print border-b border-line bg-paper">
-      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-8">
+      <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-8">
         <Brand onHome={onHome} />
-        <div className="flex items-center gap-4 text-[14px] text-muted">{right ?? <span>Prepare. Practise. Improve.</span>}</div>
+        <div className="flex items-center gap-4 text-[14px] text-muted">{right ?? <span className="hidden sm:inline">Prepare. Practise. Improve.</span>}</div>
       </div>
     </header>
   );

@@ -20,7 +20,7 @@ export function DifficultyScreen({ category, initial = 'normal', onBack, onConti
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <TopBar onHome={onHome} />
-      <main className="mx-auto w-full max-w-[880px] flex-1 px-8 py-14">
+      <main className="mx-auto w-full max-w-[880px] flex-1 px-4 sm:px-8 py-8 sm:py-14">
         <button type="button" onClick={onBack} className="btn btn-ghost btn-sm -ml-3 text-ink-soft">
           <ArrowLeft className="size-4" aria-hidden /> Change assessment
         </button>

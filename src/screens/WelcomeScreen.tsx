@@ -43,9 +43,9 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <TopBar onHome={onHome} />
-      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 gap-12 px-8 py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-20">
+      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 gap-12 px-4 sm:px-8 py-8 sm:py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-20">
         <section className="max-w-[460px]">
-          <h1 className="text-[40px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink lg:text-[46px]">Welcome to AptitudeLab</h1>
+          <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink sm:text-[40px] lg:text-[46px]">Welcome to AptitudeLab</h1>
           <p className="mt-5 text-[18px] leading-relaxed text-ink-soft">
             Improve your aptitude test performance through timed practice. The format follows the Dragnet entry-level test: verbal, numerical and abstract
             reasoning, with no negative marking. Numerical tests include a basic on-screen calculator.
@@ -68,7 +68,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
           </ol>
         </section>
 
-        <section className="panel p-8" aria-labelledby="start-heading">
+        <section className="panel p-5 sm:p-8" aria-labelledby="start-heading">
           <h2 id="start-heading" className="sr-only">
             Start practising
           </h2>
@@ -112,7 +112,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
                     type="button"
                     disabled={!available}
                     onClick={() => choose(a.id)}
-                    className="group grid w-full grid-cols-[auto_1fr_auto] items-start gap-5 rounded-[8px] border border-line bg-paper p-5 text-left transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
+                    className="group grid w-full grid-cols-[auto_1fr] items-start gap-x-4 gap-y-2 rounded-[8px] border border-line bg-paper p-4 text-left sm:grid-cols-[auto_1fr_auto] sm:gap-5 sm:p-5 transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <span className="flex size-11 items-center justify-center rounded-[8px] border border-line text-ink transition-colors group-hover:border-ink group-hover:bg-ink group-hover:text-white">
                       <Icon className="size-5" strokeWidth={1.8} aria-hidden />
@@ -122,8 +122,9 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
                       <span className="mt-1 block text-[14.5px] leading-relaxed text-ink-soft">{a.description}</span>
                       <span className="mt-2 block text-[13px] text-muted">{available ? BANK[a.id] : 'No questions are available for this assessment yet.'}</span>
                     </span>
-                    <span className="tabular text-right text-[13px] leading-5 text-muted">
-                      <span className="block font-semibold text-ink">{a.durationMinutes} min</span>
+                    <span className="tabular col-start-2 text-[13px] leading-5 text-muted sm:col-start-3 sm:row-start-1 sm:text-right">
+                      <span className="font-semibold text-ink sm:block">{a.durationMinutes} min</span>
+                      <span className="sm:hidden">, </span>
                       {a.questionCount} questions
                     </span>
                   </button>

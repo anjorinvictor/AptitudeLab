@@ -257,8 +257,8 @@ export function PieChart({ slices }: { slices: { label: string; value: number }[
     };
   });
   return (
-    <figure className="flex items-center gap-6">
-      <svg viewBox="0 0 260 260" className="w-[46%] shrink-0" role="img" aria-label="Pie chart">
+    <figure className="flex flex-col items-center gap-4 min-[420px]:flex-row min-[420px]:gap-6">
+      <svg viewBox="0 0 260 260" className="w-[70%] max-w-[260px] shrink-0 min-[420px]:w-[46%]" role="img" aria-label="Pie chart">
         {arcs.map((a) => (
           <path key={a.label} d={a.d} fill={a.color} stroke="#fff" strokeWidth="2">
             <title>{`${a.label}: ${a.value}%`}</title>
@@ -273,7 +273,7 @@ export function PieChart({ slices }: { slices: { label: string; value: number }[
           </g>
         ))}
       </svg>
-      <ul className="flex-1 space-y-2 text-[14px]">
+      <ul className="w-full flex-1 space-y-2 text-[14px]">
         {arcs.map((a) => (
           <li key={a.label} className="flex items-center gap-3 border-b border-line pb-2 last:border-0">
             <span className="inline-block size-3.5 shrink-0 rounded-[3px]" style={{ background: a.color }} aria-hidden />
