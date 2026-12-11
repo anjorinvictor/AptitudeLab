@@ -25,6 +25,8 @@ Built by Anjorin Olamide. This is an independent practice site and is not affili
 - **Fresh questions on every attempt:**
   - Numerical and abstract questions are generated from templates, so each attempt gets new data, charts and patterns.
   - Verbal passages the candidate has not seen yet come first.
+- **Question bank:** 84 original verbal passages (336 statements), 26 numerical templates and 26 abstract pattern families. Hard numerical sets use multi-step questions (reverse percentages, forecasts, compounding, unit changes) and sometimes end with "None of these". Hard abstract figures combine two or four independent patterns.
+- **On-screen calculator** in numerical tests (add, subtract, multiply, divide).
 - **Desktop-first:** on small screens, a notice explains that the assessment is designed for laptops and desktops.
 
 ## Run it locally

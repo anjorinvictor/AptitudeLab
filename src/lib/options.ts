@@ -21,7 +21,11 @@ export interface Built {
   answer: OptionId;
   /** Option id for each distractor label that made it in, for wrong-answer notes. */
   idOf: (label: string) => OptionId | undefined;
+  /** Set when "None of these" is the right answer: the computed value is not listed. */
+  noneCorrect?: string;
 }
+
+export const NONE_OF_THESE = 'None of these';
 
 /**
  * Text options: the correct label plus distractors, shuffled.
@@ -84,6 +88,24 @@ export function numberOptions(
   }
   if (values.length < count) throw new Error(`Could not build ${count} options for ${correct}`);
   const correctKey = format(correct);
+
+  // Hard tests, like the printed pack, sometimes end with "None of these",
+  // and sometimes that is the right answer.
+  if (level === 3 && rng.chance(0.4)) {
+    const noneCorrect = rng.chance(0.35);
+    const wrong = values.slice(1);
+    // Drop either the correct value or the least tempting distractor (the last one added).
+    const kept = (noneCorrect ? wrong : [correct, ...wrong.slice(0, -1)]).sort((a, b) => a - b);
+    const options = [...kept.map((v, i) => ({ id: LETTERS[i], label: format(v) })), { id: LETTERS[kept.length], label: NONE_OF_THESE }];
+    const find = (label: string) => options.find((o) => o.label === label)?.id;
+    return {
+      options,
+      answer: noneCorrect ? LETTERS[kept.length] : find(correctKey)!,
+      idOf: (label) => find(label),
+      noneCorrect: noneCorrect ? correctKey : undefined,
+    };
+  }
+
   values.sort((a, b) => a - b);
   const options = values.map((v, i) => ({ id: LETTERS[i], label: format(v) }));
   const find = (label: string) => options.find((o) => o.label === label)?.id;

@@ -11,6 +11,7 @@ import type { QuestionGroup } from '../types';
 
 import { passage } from './verbal/passage';
 import { moreVerbalGroups } from './verbal/morePassages';
+import { batch3VerbalGroups } from './verbal/batch3Passages';
 
 export { VERBAL_OPTIONS } from './verbal/passage';
 
@@ -266,4 +267,4 @@ const hard: QuestionGroup[] = [
   ]),
 ];
 
-export const verbalGroups: QuestionGroup[] = [...easy, ...normal, ...hard, ...moreVerbalGroups];
+export const verbalGroups: QuestionGroup[] = [...easy, ...normal, ...hard, ...moreVerbalGroups, ...batch3VerbalGroups];

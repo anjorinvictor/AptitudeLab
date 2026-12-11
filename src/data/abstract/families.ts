@@ -433,6 +433,206 @@ const arrowsPair: Family = {
   },
 };
 
+/* ------------- Three-rule figures in the style of the printed pack ------------- */
+
+/** Eight places round the edge of the box, clockwise from the top left. */
+const RING8: [number, number][] = [
+  [18, 18],
+  [50, 18],
+  [82, 18],
+  [82, 50],
+  [82, 82],
+  [50, 82],
+  [18, 82],
+  [18, 50],
+];
+const tri = (i: number) => (i * (i + 1)) / 2;
+const flipFill = (f: Fill): Fill => (f === 'solid' ? 'none' : 'solid');
+
+const acceleratingStar: Family = {
+  id: 'abs-accelerating-star',
+  tier: 3,
+  make(rng) {
+    const p0 = rng.int(0, 7);
+    const dir = rng.pick([1, -1]);
+    const turnBy = rng.pick([135, -135, 45, -45]);
+    const r0 = rng.pick(ALL_ROTATIONS);
+    const first = rng.pick<Fill>(['solid', 'none']);
+    const draw = (pos: number, f: Fill, rot: number) => {
+      const [x, y] = RING8[mod(pos, 8)];
+      return fig(shape('star', x, y, 11, f), shape('arrow', 50, 50, 20, 'none', { rotate: rot }));
+    };
+    const P = (i: number) => p0 + dir * tri(i);
+    const F = (i: number) => (i % 2 === 0 ? first : flipFill(first));
+    const R = (i: number) => r0 + turnBy * i;
+    return {
+      frame: (i) => draw(P(i), F(i), R(i)),
+      wrong: (i) => [
+        draw(P(i - 1) + dir, F(i), R(i)),
+        draw(P(i), flipFill(F(i)), R(i)),
+        draw(P(i), F(i), R(i) - turnBy),
+        draw(P(i) + dir, F(i), R(i)),
+        draw(P(i), F(i), R(i) + 90),
+        draw(P(i) - dir, flipFill(F(i)), R(i)),
+      ],
+      rules: [
+        `The star moves ${dir > 0 ? 'clockwise' : 'anticlockwise'} round the edge: 1 place, then 2 places, then 3 places, and so on.`,
+        'The star alternates between black and unshaded.',
+        `The arrow in the centre turns ${turn(turnBy)} each time.`,
+      ],
+    };
+  },
+};
+
+const notchCount: Family = {
+  id: 'abs-notch-count',
+  tier: 3,
+  make(rng) {
+    const s = rng.int(1, 2);
+    const k = rng.pick([2, 3]);
+    const turnBy = rng.pick([135, -135]);
+    const r0 = rng.pick(ALL_ROTATIONS);
+    const hatchFirst = rng.chance(0.5);
+    const notches = (n: number) =>
+      Array.from({ length: Math.min(n, 24) }, (_, j) => {
+        const a = (j * 15 * Math.PI) / 180;
+        return shape('circle', Math.round((50 + 44 * Math.sin(a)) * 10) / 10, Math.round((50 - 44 * Math.cos(a)) * 10) / 10, 2.8, 'solid');
+      });
+    const draw = (n: number, rot: number, hatched: boolean) =>
+      fig(shape('circle', 50, 50, 34, hatched ? 'hatched' : 'none'), shape('arrow', 50, 50, 22, 'solid', { rotate: rot }), notches(n));
+    const N = (i: number) => s + k * i;
+    const R = (i: number) => r0 + turnBy * i;
+    const H = (i: number) => (i % 2 === 0) === hatchFirst;
+    return {
+      frame: (i) => draw(N(i), R(i), H(i)),
+      wrong: (i) => [draw(N(i) - 1, R(i), H(i)), draw(N(i), R(i), !H(i)), draw(N(i), R(i) - turnBy, H(i)), draw(N(i) + 1, R(i), H(i)), draw(N(i), R(i) + 90, H(i)), draw(N(i) - k, R(i), H(i))],
+      rules: [
+        `The number of dots round the circle goes up by ${k} each time.`,
+        `The arrow turns ${turn(turnBy)} each time.`,
+        'The circle alternates between striped and unshaded.',
+      ],
+      answerNote: (i) => `So the figure needed has ${N(i)} dots.`,
+    };
+  },
+};
+
+const polygonOrbit: Family = {
+  id: 'abs-polygon-orbit',
+  tier: 3,
+  make(rng) {
+    const p0 = rng.int(0, 7);
+    const step = rng.pick([3, -3, 2, -2]);
+    const first = rng.pick<Fill>(['solid', 'none']);
+    const draw = (pos: number, sides: number, f: Fill) => {
+      const [x, y] = RING8[mod(pos, 8)];
+      return fig(shape('polygon', x, y, 13, f, { sides }));
+    };
+    const P = (i: number) => p0 + step * i;
+    const S = (i: number) => 3 + i;
+    const F = (i: number) => (i % 2 === 0 ? first : flipFill(first));
+    return {
+      frame: (i) => draw(P(i), S(i), F(i)),
+      wrong: (i) => [draw(P(i), S(i) + 1, F(i)), draw(P(i) - Math.sign(step), S(i), F(i)), draw(P(i), S(i), flipFill(F(i))), draw(P(i) + Math.sign(step), S(i), F(i)), draw(P(i), S(i) - 1, F(i)), draw(P(i) - step, S(i), F(i))],
+      rules: [
+        `The shape moves ${Math.abs(step)} places ${step > 0 ? 'clockwise' : 'anticlockwise'} round the edge each time.`,
+        'The shape gains one side each time (triangle, square, pentagon, and so on).',
+        'The shape alternates between black and unshaded.',
+      ],
+    };
+  },
+};
+
+const growingBlocks: Family = {
+  id: 'abs-growing-blocks',
+  tier: 3,
+  make(rng) {
+    const fills = rng.sample<Fill>(['solid', 'grey', 'hatched'], 2);
+    const reverse = rng.chance(0.5);
+    const cells = Array.from({ length: 16 }, (_, j) => [17 + (j % 4) * 22, 17 + Math.floor(j / 4) * 22] as [number, number]);
+    const order = reverse ? [...cells].reverse() : cells;
+    const grid = [6, 28, 50, 72, 94];
+    const draw = (n: number, f: Fill) =>
+      fig(grid.map((v) => line(v, 6, v, 94, 1.2)), grid.map((v) => line(6, v, 94, v, 1.2)), order.slice(0, Math.min(n, 16)).map(([x, y]) => shape('square', x, y, 9, f)));
+    const N = (i: number) => 1 + tri(i);
+    const F = (i: number) => fills[i % 2];
+    return {
+      frame: (i) => draw(N(i), F(i)),
+      wrong: (i) => [draw(N(i) - 1, F(i)), draw(N(i) + 1, F(i)), draw(N(i), F(i + 1)), draw(N(i - 1) + i - 1, F(i)), draw(N(i) + 2, F(i))],
+      rules: [
+        `Squares are added in ${reverse ? 'reverse reading order (from the bottom right)' : 'reading order (from the top left)'}: 1 is added, then 2, then 3, and so on.`,
+        `The squares alternate between ${FILL_WORD[fills[0]]} and ${FILL_WORD[fills[1]]}.`,
+      ],
+      answerNote: (i) => `So the figure needed has ${Math.min(N(i), 16)} squares.`,
+    };
+  },
+};
+
+const pendulum: Family = {
+  id: 'abs-pendulum',
+  tier: 3,
+  make(rng) {
+    const swing = [40, 0, -40, 0];
+    const off = rng.int(0, 3);
+    const fills = rng.sample<Fill>(['solid', 'grey', 'none', 'hatched'], 3);
+    const bigFirst = rng.chance(0.5);
+    const draw = (a: number, f: Fill, big: boolean) => {
+      const rad = (a * Math.PI) / 180;
+      const bx = Math.round((50 + 58 * Math.sin(rad)) * 10) / 10;
+      const by = Math.round((14 + 58 * Math.cos(rad)) * 10) / 10;
+      return fig(line(20, 14, 80, 14, 3), line(50, 14, bx, by, 2.5), shape('circle', bx, by, big ? 13 : 8, f));
+    };
+    const A = (i: number) => swing[mod(i + off, 4)];
+    const F = (i: number) => fills[mod(i, 3)];
+    const B = (i: number) => (i % 2 === 0) === bigFirst;
+    return {
+      frame: (i) => draw(A(i), F(i), B(i)),
+      wrong: (i) => [draw(-A(i) || 40, F(i), B(i)), draw(A(i), F(i + 1), B(i)), draw(A(i), F(i), !B(i)), draw(A(i + 1), F(i), B(i)), draw(A(i), F(i + 2), B(i)), draw(A(i - 1), F(i), !B(i))],
+      rules: [
+        'The pendulum swings in a repeating pattern: right, middle, left, middle.',
+        `The weight’s shading repeats in a cycle of three: ${fillCycleWords(fills)}.`,
+        'The weight alternates between large and small.',
+      ],
+    };
+  },
+};
+
+const missingQuarter: Family = {
+  id: 'abs-missing-quarter',
+  tier: 3,
+  make(rng) {
+    const q0 = rng.int(0, 3);
+    const dir = rng.pick([1, -1]);
+    const solidFirst = rng.chance(0.5);
+    const starFirst = rng.chance(0.5);
+    const centre = [
+      [64, 36],
+      [64, 64],
+      [36, 64],
+      [36, 36],
+    ];
+    const draw = (miss: number, solid: boolean, star: boolean) => {
+      const m = mod(miss, 4);
+      return fig(
+        [0, 1, 2, 3].filter((q) => q !== m).map((q) => shape('quadrant', 50, 50, 38, solid ? 'solid' : 'hatched', { rotate: q * 90 })),
+        shape('circle', 50, 50, 38, 'none'),
+        star ? [shape('star', centre[m][0], centre[m][1], 9, 'solid')] : [],
+      );
+    };
+    const M = (i: number) => q0 + dir * i;
+    const S = (i: number) => (i % 2 === 0) === solidFirst;
+    const T = (i: number) => (i % 2 === 0) === starFirst;
+    return {
+      frame: (i) => draw(M(i), S(i), T(i)),
+      wrong: (i) => [draw(M(i) - dir, S(i), T(i)), draw(M(i), !S(i), T(i)), draw(M(i), S(i), !T(i)), draw(M(i) + dir, S(i), T(i)), draw(M(i) + 2, !S(i), T(i)), draw(M(i) - dir, S(i), !T(i))],
+      rules: [
+        `The missing quarter moves one place ${dir > 0 ? 'clockwise' : 'anticlockwise'} each time.`,
+        'The quarters alternate between black and striped.',
+        'A star appears in the missing quarter in every second figure.',
+      ],
+    };
+  },
+};
+
 /* --------------------------- Composite figures --------------------------- */
 
 /** Shrinks a figure into a region of the box (for split and four-panel figures). */
@@ -495,18 +695,25 @@ function composite(id: string, tier: Tier, layout: typeof SPLIT, pool: () => Fam
 const ONE_RULE = [rotatingArrow, dotCount, polygonSides, cornerMove, shadeCycle];
 const TWO_RULE = [dotsAlternating, clockHands, gridTwoCells, nestedCycle, quadrantDots, cornerWithFill, sizeAndFlip];
 const MULTI_RULE = [sideSum, buildingLines, swapAndShade, invertCycle, twoTrack, arrowsPair];
+// Pack-style figures that stay readable when drawn at half size.
+const PACK_SMALL = [acceleratingStar, polygonOrbit, pendulum, missingQuarter];
 
 const retier = (f: Family, tier: Tier): Family => ({ ...f, tier });
 
 export const FAMILIES: Family[] = [
+  // Easy: two rules at once, or the simpler three-rule figures.
   ...TWO_RULE.map((f) => retier(f, 1)),
+  retier(pendulum, 1),
+  retier(polygonOrbit, 1),
+  // Normal: three rules, counting, or a figure split into two independent halves.
   ...MULTI_RULE.map((f) => retier(f, 2)),
-  composite('abs-split-simple', 2, SPLIT, () => [...ONE_RULE, rotatingArrow, cornerMove]),
+  ...[acceleratingStar, notchCount, growingBlocks, missingQuarter].map((f) => retier(f, 2)),
   composite('abs-split-mixed', 2, SPLIT, () => [...ONE_RULE, ...TWO_RULE]),
+  composite('abs-quad-simple', 2, QUAD, () => ONE_RULE),
+  // Hard and Extreme: every part has two or three rules of its own.
   composite('abs-split-hard', 3, SPLIT, () => TWO_RULE),
   composite('abs-split-expert', 3, SPLIT, () => [...TWO_RULE, swapAndShade, invertCycle, twoTrack, arrowsPair]),
-  composite('abs-quad-simple', 3, QUAD, () => ONE_RULE),
+  composite('abs-split-pack', 3, SPLIT, () => [...PACK_SMALL, ...TWO_RULE]),
   composite('abs-quad-mixed', 3, QUAD, () => [...ONE_RULE, clockHands, nestedCycle, cornerWithFill, sizeAndFlip, dotsAlternating]),
+  composite('abs-quad-hard', 3, QUAD, () => [...TWO_RULE, ...PACK_SMALL]),
 ];
-
-

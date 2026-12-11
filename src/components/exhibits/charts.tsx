@@ -19,6 +19,19 @@ function niceScale(max: number, ticks = 5) {
   return { top: top === max ? top + step : top, step };
 }
 
+/** Like niceScale, but allows values below zero (e.g. percentage changes). */
+function niceRange(min: number, max: number, ticks = 5) {
+  if (min >= 0) return { bottom: 0, ...niceScale(max, ticks) };
+  const raw = (Math.max(max, 0) - min) / ticks;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? 10 * mag;
+  let top = Math.ceil(Math.max(max, 0) / step) * step;
+  let bottom = Math.floor(min / step) * step;
+  if (top === max) top += step;
+  if (bottom === min) bottom -= step;
+  return { bottom, top, step };
+}
+
 const fmt = (v: number, suffix = '') => `${num(v, 2)}${suffix}`;
 
 /** Bar with rounded data end and square baseline. */
@@ -163,22 +176,24 @@ export function HorizontalBarChart({ categories, series, unit, valueSuffix = '' 
 export function LineChart({ categories, series, unit, valueSuffix = '' }: BarProps) {
   const W = 600;
   const H = 300;
-  const m = { l: 52, r: 20, t: 24, b: 34 };
+  // Leave room for a long last label such as "2025 (forecast)".
+  const lastLen = categories[categories.length - 1]?.length ?? 0;
+  const m = { l: 52, r: Math.max(20, lastLen * 3.6), t: 24, b: 34 };
   const pw = W - m.l - m.r;
   const ph = H - m.t - m.b;
   const all = series.flatMap((s) => s.values);
-  const max = Math.max(...all);
-  const { top, step } = niceScale(max);
-  const y = (v: number) => m.t + ph - (v / top) * ph;
+  const { bottom, top, step } = niceRange(Math.min(...all), Math.max(...all));
+  const y = (v: number) => m.t + ph - ((v - bottom) / (top - bottom)) * ph;
   const x = (i: number) => m.l + (pw / (categories.length - 1 || 1)) * i;
+  const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => Math.round((bottom + i * step) * 1e6) / 1e6);
 
   return (
     <figure>
       <Legend names={series.map((s) => s.name)} />
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={`Line chart. ${unit}.`}>
-        {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map((t) => (
+        {ticks.map((t) => (
           <g key={t}>
-            <line x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} stroke={GRID} />
+            <line x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} stroke={t === 0 && bottom < 0 ? AXIS : GRID} />
             <text x={m.l - 8} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize="11" fill={AXIS} className="tabular">
               {num(t, 2)}
             </text>

@@ -7,12 +7,16 @@ export function round(value: number, dp = 0): number {
 }
 
 /** 1234567.5 -> "1,234,567.5". Trailing zeros are dropped unless fixed is set. */
+const formatters = new Map<string, Intl.NumberFormat>();
+
 export function num(value: number, dp = 2, fixed = false): string {
-  const r = round(value, dp);
-  return r.toLocaleString('en-GB', {
-    minimumFractionDigits: fixed ? dp : 0,
-    maximumFractionDigits: dp,
-  });
+  const key = `${dp}:${fixed}`;
+  let f = formatters.get(key);
+  if (!f) {
+    f = new Intl.NumberFormat('en-GB', { minimumFractionDigits: fixed ? dp : 0, maximumFractionDigits: dp });
+    formatters.set(key, f);
+  }
+  return f.format(round(value, dp));
 }
 
 export const naira = (value: number, dp = 2) => `₦${num(value, dp)}`;

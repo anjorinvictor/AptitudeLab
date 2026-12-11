@@ -21,6 +21,16 @@ import {
   staffAbsence,
 } from './numerical/tableTemplates';
 import { monthlyCosts, regionalSales, sharePrices, weeklyExchange } from './numerical/moreTemplates';
+import {
+  departmentBudget,
+  exportEarnings,
+  factoryDefects,
+  leisurePark,
+  loanOffers,
+  populationAge,
+  researchSpend,
+  salesVisits,
+} from './numerical/hardTemplates';
 import { energyBreakdown, facultyIntake, graduateHires, productionSales, revenueCosts, websiteVisitors } from './numerical/chartTemplates';
 
 function withTier(raw: RawTemplate, tier: Tier): GroupTemplate {
@@ -41,27 +51,36 @@ function withTier(raw: RawTemplate, tier: Tier): GroupTemplate {
 }
 
 export const numericalTemplates: GroupTemplate[] = [
-  // Tier 1: one or two steps, read straight off the exhibit.
+  // Tier 1 (Easy): one or two steps, mostly read from a chart.
   withTier(graduateHires, 1),
   withTier(websiteVisitors, 1),
   withTier(fleetFuel, 1),
   withTier(staffAbsence, 1),
   withTier(facultyIntake, 1),
   withTier(monthlyCosts, 1),
-  // Tier 2: percentages, shares and differences.
-  withTier(quarterlySales, 2),
-  withTier(productionSales, 2),
+  withTier(quarterlySales, 1),
+  withTier(productionSales, 1),
+  withTier(contractorQuotes, 1),
+  withTier(regionalSales, 1),
+  // Tier 2 (Normal): percentages, conversions, combining a chart with a table.
   withTier(energyBreakdown, 2),
   withTier(revenueCosts, 2),
-  withTier(contractorQuotes, 2),
-  withTier(regionalSales, 2),
-  // Tier 3: chained conversions, weighted averages, compounding and VAT.
+  withTier(customerSurvey, 2),
+  withTier(priceList, 2),
+  withTier(sharePrices, 2),
+  withTier(weeklyExchange, 2),
+  withTier(factoryDefects, 2),
+  withTier(salesVisits, 2),
+  // Tier 3 (Hard, Extreme): reverse percentages, forecasts, compounding, unit
+  // changes and "None of these" options, as in the harder pack questions.
   withTier(currencyRates, 3),
   withTier(investments, 3),
-  withTier(customerSurvey, 3),
-  withTier(priceList, 3),
-  withTier(sharePrices, 3),
-  withTier(weeklyExchange, 3),
+  withTier(researchSpend, 3),
+  withTier(leisurePark, 3),
+  withTier(departmentBudget, 3),
+  withTier(exportEarnings, 3),
+  withTier(loanOffers, 3),
+  withTier(populationAge, 3),
 ];
 
 /** Hand-written numerical sets. Empty for now; the templates above supply the questions. */

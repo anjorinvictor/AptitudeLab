@@ -44,10 +44,12 @@ export function numericalQuestion(a: QArgs): Question {
     prompt: a.prompt,
     options: a.built.options,
     answer: a.built.answer,
-    explanation: a.explanation,
-    solution: a.solution,
+    explanation: a.built.noneCorrect
+      ? `${a.explanation} ${a.built.noneCorrect} is not one of the listed values, so the answer is None of these.`
+      : a.explanation,
+    solution: a.built.noneCorrect ? [...a.solution, `${a.built.noneCorrect} is not listed, so choose None of these.`] : a.solution,
     formula: a.formula,
-    wrongAnswerNotes: a.wrong,
+    wrongAnswerNotes: a.built.noneCorrect ? { ...noneNotes(a.built), ...a.wrong } : a.wrong,
     provenance: { kind: 'generated', note: 'Generated practice set in the style of the Dragnet numerical tests.' },
   };
 }
@@ -72,4 +74,11 @@ export interface RawTemplate {
   id: string;
   category: 'numerical';
   build(seed: number): Omit<QuestionGroup, 'tier'>;
+}
+
+/** When None of these is right, every listed value needs the same short note. */
+function noneNotes(b: Built): Partial<Record<OptionId, string>> {
+  const out: Partial<Record<OptionId, string>> = {};
+  for (const o of b.options) if (o.id !== b.answer) out[o.id] = `The correct value is ${b.noneCorrect}, which is not this option.`;
+  return out;
 }
