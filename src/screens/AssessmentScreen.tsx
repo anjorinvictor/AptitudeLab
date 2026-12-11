@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Flag } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { assessmentById, difficultyById } from '../data/assessments';
 import { Brand } from '../components/Brand';
+import { Calculator } from '../components/Calculator';
 import { Dialog } from '../components/Dialog';
 import { ExhibitList } from '../components/exhibits/ExhibitView';
 import { FigureView } from '../components/figures/FigureView';
@@ -245,6 +246,11 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
             <p className="mb-4 text-[14px] font-semibold">Questions</p>
             <QuestionPalette items={items} current={index} answers={attempt.answers} flagged={flagged} onGo={onGo} />
           </div>
+          {category === 'numerical' && (
+            <div className="border-t border-line px-6 py-4">
+              <Calculator />
+            </div>
+          )}
           <div className="border-t border-line p-6">
             <p className="tabular mb-3 text-[13px] text-muted">
               {unanswered === 0 ? 'All questions answered.' : `${unanswered} not answered yet.`}

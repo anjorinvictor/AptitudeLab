@@ -9,7 +9,6 @@ const RULES = [
   'Answer as many questions as possible within the allotted time.',
   'Every question carries equal marks.',
   'There is no negative marking, so it is worth answering every question.',
-  'Do not use a calculator.',
   'Do not use AI tools, ChatGPT or any other outside help.',
   'Do not use your mobile phone or another device to find answers.',
   'Do not consult books, notes or other materials.',
@@ -23,7 +22,7 @@ const RULES = [
 const FORMAT_NOTE: Record<Category, string> = {
   verbal:
     'Each passage is followed by statements. Decide whether each statement is True, False or Cannot say, using only the information in the passage. Choose Cannot say when the passage does not give enough information.',
-  numerical: 'Each set of questions is based on a table or chart, shown beside the question. Work out the answer by hand and choose the matching option.',
+  numerical: 'Each set of questions is based on a table or chart, shown beside the question. Work out the answer, using the calculator in the sidebar if you need it, and choose the matching option.',
   abstract: 'Each question shows a sequence of figures that follows one or more rules. Work out the rules and choose the figure that comes next or fills the gap.',
 };
 
@@ -37,6 +36,13 @@ interface Props {
 
 export function InstructionsScreen({ category, difficulty, onBack, onStart, onHome }: Props) {
   const a = assessmentById(category);
+  const rules = [
+    ...RULES.slice(0, 4),
+    category === 'numerical'
+      ? 'You may use the on-screen calculator (add, subtract, multiply, divide). Do not use any other calculator.'
+      : 'Do not use a calculator.',
+    ...RULES.slice(4),
+  ];
   const d = difficultyById(difficulty);
   const shape = testShape(a, difficulty);
 
@@ -52,7 +58,7 @@ export function InstructionsScreen({ category, difficulty, onBack, onStart, onHo
           <p className="mt-3 max-w-[62ch] text-[16px] leading-relaxed text-ink-soft">{FORMAT_NOTE[category]}</p>
 
           <ol className="mt-8 divide-y divide-line rounded-[10px] border border-line bg-paper">
-            {RULES.map((rule, i) => (
+            {rules.map((rule, i) => (
               <li key={rule} className="flex gap-4 px-6 py-3.5 text-[15px] leading-relaxed">
                 <span className="tabular w-6 shrink-0 text-right font-semibold text-muted">{i + 1}.</span>
                 <span>{rule}</span>

@@ -48,7 +48,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
           <h1 className="text-[40px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink lg:text-[46px]">Welcome to AptitudeLab</h1>
           <p className="mt-5 text-[18px] leading-relaxed text-ink-soft">
             Improve your aptitude test performance through timed practice. The format follows the Dragnet entry-level test: verbal, numerical and abstract
-            reasoning, with no calculator and no negative marking.
+            reasoning, with no negative marking. Numerical tests include a basic on-screen calculator.
           </p>
           <ol className="mt-10 space-y-5 border-t border-line pt-8">
             {[
