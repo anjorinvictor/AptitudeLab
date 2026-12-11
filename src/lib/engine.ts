@@ -58,49 +58,53 @@ export function planTest(category: Category, difficulty: Difficulty, seenGroupId
   const tierRank = (t: Tier) => TIER_ORDER[difficulty].indexOf(t);
   const level = buildTier(difficulty);
 
-  type Candidate = { ref: () => GroupRef; size: () => number; rank: number[] };
-  const candidates: Candidate[] = [];
-
-  for (const g of STATIC[category]) {
-    candidates.push({ ref: () => ({ kind: 'static', groupId: g.id }), size: () => g.questions.length, rank: [tierRank(g.tier), seenGroupIds.has(g.id) ? 1 : 0, rng.next()] });
-  }
-  for (const t of TEMPLATES[category]) {
-    candidates.push({
-      ref: () => {
-        // Confirm the seed builds; in the rare case it does not, try another.
-        for (let tries = 0; tries < 8; tries++) {
-          const seed = newSeed();
-          try {
-            t.build(seed, level);
-            return { kind: 'template', templateId: t.id, seed, tier: level };
-          } catch (e) {
-            console.warn(`Template ${t.id} failed for seed ${seed}`, e);
-          }
-        }
-        throw new Error(`Template ${t.id} could not build a question.`);
-      },
-      size: () => (category === 'abstract' ? 1 : 4),
-      rank: [tierRank(t.tier), 0, rng.next()],
-    });
-  }
-  candidates.sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
-  if (candidates.length === 0) return [];
-
   const refs: GroupRef[] = [];
   let total = 0;
-  const templatesOnly = candidates.filter((c) => c.rank[1] === 0 && TEMPLATES[category].length > 0);
-  let pass = 0;
-  while (total < questionCount) {
-    const list = pass === 0 ? candidates : templatesOnly.length > 0 ? templatesOnly : candidates;
-    for (const c of list) {
+
+  // Fixed groups (verbal passages): preferred tier first, unseen before seen.
+  const statics = STATIC[category]
+    .map((g) => ({ g, rank: [tierRank(g.tier), seenGroupIds.has(g.id) ? 1 : 0, rng.next()] }))
+    .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
+  const templates = TEMPLATES[category];
+
+  if (templates.length === 0) {
+    for (const { g } of statics) {
       if (total >= questionCount) break;
-      refs.push(c.ref());
-      total += c.size();
+      refs.push({ kind: 'static', groupId: g.id });
+      total += g.questions.length;
     }
-    pass++;
-    if (pass > 20) break;
+    return refs;
+  }
+
+  // Generated groups: keep drawing from the difficulty's own tier, with a new
+  // seed each time, so a Hard test never falls back to easier questions.
+  const tier = TIER_ORDER[difficulty].find((t) => templates.some((x) => x.tier === t))!;
+  const pool = templates.filter((x) => x.tier === tier);
+  let bag: GroupTemplate[] = [];
+  let guard = 0;
+  while (total < questionCount && guard++ < 200) {
+    if (bag.length === 0) bag = rng.shuffle(pool);
+    const t = bag.pop()!;
+    const ref = templateRef(t, level);
+    const built = t.build(ref.seed, level);
+    refs.push(ref);
+    total += built.questions.length;
   }
   return refs;
+}
+
+/** A template reference whose seed is known to build; retries in the rare case it does not. */
+function templateRef(t: GroupTemplate, level: Tier): Extract<GroupRef, { kind: 'template' }> {
+  for (let tries = 0; tries < 8; tries++) {
+    const seed = newSeed();
+    try {
+      t.build(seed, level);
+      return { kind: 'template', templateId: t.id, seed, tier: level };
+    } catch (e) {
+      console.warn(`Template ${t.id} failed for seed ${seed}`, e);
+    }
+  }
+  throw new Error(`Template ${t.id} could not build a question.`);
 }
 
 /** Rebuilds the questions of an attempt from its saved group references. */

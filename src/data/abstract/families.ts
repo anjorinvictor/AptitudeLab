@@ -6,7 +6,7 @@
 // breaking one of the rules. Tier 1 uses one rule, tier 2 two, tier 3 adds
 // counting, wrap-arounds or three moving parts.
 
-import type { Figure, Fill, ShapeKind, Tier } from '../../types';
+import type { Figure, Fill, Shape, ShapeKind, Tier } from '../../types';
 import type { Rng } from '../../lib/rng';
 import { CORNERS, FILL_WORD, GRID3, dots, fig, line, mod, shape } from './shapes';
 
@@ -177,8 +177,10 @@ const gridTwoCells: Family = {
     const d = (i: number) => d0 + i;
     const g = (i: number) => g0 - i;
     const draw = (dk: number, gr: number) => (mod(dk, 9) === mod(gr, 9) ? null : gridFrame([{ at: dk, fill: 'solid' }, { at: gr, fill: 'grey' }]));
+    // Beyond the sequence the two squares can meet; draw the grey one small inside the black one.
+    const drawAny = (dk: number, gr: number) => draw(dk, gr) ?? gridFrame([{ at: dk, fill: 'solid' }]);
     return {
-      frame: (i) => draw(d(i), g(i))!,
+      frame: (i) => drawAny(d(i), g(i)),
       wrong: (i) => [draw(d(i) + 1, g(i)), draw(d(i), g(i) - 1), draw(g(i), d(i)), draw(d(i) - 1, g(i)), draw(d(i), g(i) + 1), draw(d(i) + 2, g(i)), draw(d(i), g(i) - 2), draw(d(i) + 3, g(i))].filter((f): f is Figure => f !== null),
       rules: [
         'The black square moves forward one cell in reading order (left to right, then down a row), returning to the top left after the last cell.',
@@ -431,24 +433,80 @@ const arrowsPair: Family = {
   },
 };
 
+/* --------------------------- Composite figures --------------------------- */
+
+/** Shrinks a figure into a region of the box (for split and four-panel figures). */
+function place(f: Figure, ox: number, oy: number, k: number): Shape[] {
+  if (f.type !== 'shapes') return [];
+  return f.shapes.map((s) =>
+    s.kind === 'line'
+      ? { ...s, x1: ox + s.x1 * k, y1: oy + s.y1 * k, x2: ox + s.x2 * k, y2: oy + s.y2 * k, width: Math.max(1.4, (s.width ?? 3) * k * 1.3) }
+      : { ...s, x: ox + s.x * k, y: oy + s.y * k, size: s.size * k },
+  );
+}
+
+const SPLIT = { regions: [[0, 25, 0.5], [50, 25, 0.5]] as [number, number, number][], names: ['Left half', 'Right half'], dividers: [line(50, 6, 50, 94, 1.4)] };
+const QUAD = {
+  regions: [[0, 0, 0.5], [50, 0, 0.5], [0, 50, 0.5], [50, 50, 0.5]] as [number, number, number][],
+  names: ['Top left', 'Top right', 'Bottom left', 'Bottom right'],
+  dividers: [line(50, 4, 50, 96, 1.4), line(4, 50, 96, 50, 1.4)],
+};
+
+/**
+ * Builds a figure from several independent patterns, one per region. Every
+ * distractor breaks exactly one rule in exactly one region, so each part has
+ * to be checked.
+ */
+function composite(id: string, tier: Tier, layout: typeof SPLIT, pool: () => Family[]): Family {
+  return {
+    id,
+    tier,
+    make(rng) {
+      const parts = rng.sample(pool(), layout.regions.length).map((f) => f.make(rng));
+      const draw = (frames: Figure[]) =>
+        fig(
+          layout.dividers,
+          frames.flatMap((f, j) => place(f, ...layout.regions[j])),
+        );
+      return {
+        frame: (i) => draw(parts.map((p) => p.frame(i))),
+        wrong: (i) => {
+          const base = parts.map((p) => p.frame(i));
+          const out: Figure[] = [];
+          const per = parts.map((p) => p.wrong(i));
+          for (let k = 0; k < 4; k++) {
+            per.forEach((ws, j) => {
+              if (ws[k]) out.push(draw(base.map((b, x) => (x === j ? ws[k] : b))));
+            });
+          }
+          // One part a step behind or ahead of the others.
+          parts.forEach((p, j) => out.push(draw(base.map((b, x) => (x === j ? p.frame(i + 1) : b)))));
+          return out;
+        },
+        rules: parts.flatMap((p, j) => p.rules.map((r) => `${layout.names[j]}: ${r.charAt(0).toLowerCase()}${r.slice(1)}`)),
+        answerNote: (i) => parts.map((p) => p.answerNote?.(i)).filter(Boolean).join(' '),
+      };
+    },
+  };
+}
+
+// Standalone families, re-tiered so every level is harder than before:
+// the old one-rule patterns now only appear as parts of composite figures.
+const ONE_RULE = [rotatingArrow, dotCount, polygonSides, cornerMove, shadeCycle];
+const TWO_RULE = [dotsAlternating, clockHands, gridTwoCells, nestedCycle, quadrantDots, cornerWithFill, sizeAndFlip];
+const MULTI_RULE = [sideSum, buildingLines, swapAndShade, invertCycle, twoTrack, arrowsPair];
+
+const retier = (f: Family, tier: Tier): Family => ({ ...f, tier });
+
 export const FAMILIES: Family[] = [
-  rotatingArrow,
-  dotCount,
-  polygonSides,
-  cornerMove,
-  shadeCycle,
-  dotsAlternating,
-  clockHands,
-  gridTwoCells,
-  nestedCycle,
-  quadrantDots,
-  cornerWithFill,
-  sizeAndFlip,
-  sideSum,
-  buildingLines,
-  swapAndShade,
-  invertCycle,
-  twoTrack,
-  arrowsPair,
+  ...TWO_RULE.map((f) => retier(f, 1)),
+  ...MULTI_RULE.map((f) => retier(f, 2)),
+  composite('abs-split-simple', 2, SPLIT, () => [...ONE_RULE, rotatingArrow, cornerMove]),
+  composite('abs-split-mixed', 2, SPLIT, () => [...ONE_RULE, ...TWO_RULE]),
+  composite('abs-split-hard', 3, SPLIT, () => TWO_RULE),
+  composite('abs-split-expert', 3, SPLIT, () => [...TWO_RULE, swapAndShade, invertCycle, twoTrack, arrowsPair]),
+  composite('abs-quad-simple', 3, QUAD, () => ONE_RULE),
+  composite('abs-quad-mixed', 3, QUAD, () => [...ONE_RULE, clockHands, nestedCycle, cornerWithFill, sizeAndFlip, dotsAlternating]),
 ];
+
 

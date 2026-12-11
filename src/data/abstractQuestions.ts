@@ -13,19 +13,21 @@ import { LETTERS } from '../lib/format';
 import { FAMILIES, type Family } from './abstract/families';
 import { sameFigure } from './abstract/shapes';
 
-function buildQuestion(family: Family, seed: number, level: Tier): QuestionGroup {
+function buildQuestion(family: Family, seed: number, _level: Tier): QuestionGroup {
   const rng = createRng(seed);
   const pattern = family.make(rng);
-  const gap = family.tier >= 2 && rng.chance(0.3);
-  const target = gap ? rng.pick([2, 3]) : 5;
+  // Either "what comes next" or a gap anywhere from the 2nd to the 6th figure.
+  const target = rng.pick([1, 2, 3, 4, 5, 5]);
+  const gap = target < 5;
   const sequence: (Figure | null)[] = gap ? [0, 1, 2, 3, 4, 5].map((i) => (i === target ? null : pattern.frame(i))) : [...[0, 1, 2, 3, 4].map((i) => pattern.frame(i)), null];
   const correct = pattern.frame(target);
   const shown = sequence.filter((f): f is Figure => f !== null);
 
-  const need = level === 1 ? 3 : 4;
+  const need = 4;
   const distractors: Figure[] = [];
   // Neighbouring steps of the pattern make good fallbacks if the family's own distractors collide.
   const fallbacks = [target + 1, target - 1, target + 2, target - 2, target + 3].filter((i) => i >= 0).map((i) => pattern.frame(i));
+  const noteText = pattern.answerNote?.(target) || undefined;
   for (const f of [...pattern.wrong(target), ...fallbacks]) {
     if (distractors.length >= need) break;
     if (sameFigure(f, correct) || distractors.some((d) => sameFigure(d, f))) continue;
@@ -38,7 +40,7 @@ function buildQuestion(family: Family, seed: number, level: Tier): QuestionGroup
   const answer = options[order.indexOf(correct)].id;
   const id = `${family.id}-${seed}`;
   const prompt = gap ? 'Which figure replaces the question mark?' : 'Which figure comes next in the sequence?';
-  const note = pattern.answerNote?.(target);
+  const note = noteText;
 
   const question: Question = {
     id: `${id}-1`,
