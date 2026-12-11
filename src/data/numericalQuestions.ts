@@ -20,6 +20,7 @@ import {
   quarterlySales,
   staffAbsence,
 } from './numerical/tableTemplates';
+import { monthlyCosts, regionalSales, sharePrices, weeklyExchange } from './numerical/moreTemplates';
 import { energyBreakdown, facultyIntake, graduateHires, productionSales, revenueCosts, websiteVisitors } from './numerical/chartTemplates';
 
 function withTier(raw: RawTemplate, tier: Tier): GroupTemplate {
@@ -46,17 +47,21 @@ export const numericalTemplates: GroupTemplate[] = [
   withTier(fleetFuel, 1),
   withTier(staffAbsence, 1),
   withTier(facultyIntake, 1),
+  withTier(monthlyCosts, 1),
   // Tier 2: percentages, shares and differences.
   withTier(quarterlySales, 2),
   withTier(productionSales, 2),
   withTier(energyBreakdown, 2),
   withTier(revenueCosts, 2),
   withTier(contractorQuotes, 2),
+  withTier(regionalSales, 2),
   // Tier 3: chained conversions, weighted averages, compounding and VAT.
   withTier(currencyRates, 3),
   withTier(investments, 3),
   withTier(customerSurvey, 3),
   withTier(priceList, 3),
+  withTier(sharePrices, 3),
+  withTier(weeklyExchange, 3),
 ];
 
 /** Hand-written numerical sets. Empty for now; the templates above supply the questions. */

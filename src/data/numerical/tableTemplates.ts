@@ -69,10 +69,11 @@ export const quarterlySales: RawTemplate = {
       title: `${company}: quarterly sales`,
       exhibits: [
         {
-          type: 'table',
+          type: 'bar',
           title: `${company}: sales by product line, last financial year (₦ million)`,
-          columns: ['Product line', 'Q1', 'Q2', 'Q3', 'Q4'],
-          rows: rows.map((r) => [r.name, ...r.values]),
+          unit: '₦ million',
+          categories: ['Q1', 'Q2', 'Q3', 'Q4'],
+          series: rows.map((r) => ({ name: r.name, values: r.values })),
         },
       ],
       questions: [
@@ -277,10 +278,18 @@ export const staffAbsence: RawTemplate = {
       title: `${company}: staff absence`,
       exhibits: [
         {
+          type: 'bar',
+          horizontal: true,
+          title: `${company}: total days lost to absence last year, by department`,
+          unit: 'Days absent',
+          categories: depts.map((d) => d.name),
+          series: [{ name: 'Days absent', values: depts.map((d) => d.days) }],
+        },
+        {
           type: 'table',
-          title: `${company}: staff numbers and days lost to absence last year`,
-          columns: ['Department', 'Number of staff', 'Total days absent'],
-          rows: [...depts.map((d) => [d.name, d.staff, num(d.days, 0)]), ['Total', totalStaff, num(depts.reduce((s, d) => s + d.days, 0), 0)]],
+          title: 'Number of staff in each department',
+          columns: ['Department', 'Number of staff'],
+          rows: [...depts.map((d) => [d.name, d.staff]), ['Total', totalStaff]],
         },
       ],
       questions: [
@@ -372,10 +381,15 @@ export const contractorQuotes: RawTemplate = {
       title: 'Contractor quotes',
       exhibits: [
         {
-          type: 'table',
-          title: `Quotes received for ${job} (₦ thousand)`,
-          columns: ['Contractor', 'Materials', 'Labour', 'Equipment hire', 'Total'],
-          rows: quotes.map((o) => [o.name, num(o.materials), num(o.labour), num(o.equipment), num(o.total)]),
+          type: 'bar',
+          title: `Quotes received for ${job}, by cost item (₦ thousand)`,
+          unit: '₦ thousand',
+          categories: quotes.map((o) => o.name),
+          series: [
+            { name: 'Materials', values: quotes.map((o) => o.materials) },
+            { name: 'Labour', values: quotes.map((o) => o.labour) },
+            { name: 'Equipment hire', values: quotes.map((o) => o.equipment) },
+          ],
         },
       ],
       questions: [
@@ -459,10 +473,18 @@ export const fleetFuel: RawTemplate = {
       title: `${company}: fleet fuel use`,
       exhibits: [
         {
+          type: 'bar',
+          horizontal: true,
+          title: `${company}: distance driven by each vehicle in March (km)`,
+          unit: 'Distance (km)',
+          categories: vehicles.map((v) => v.name),
+          series: [{ name: 'Distance (km)', values: vehicles.map((v) => v.km) }],
+        },
+        {
           type: 'table',
-          title: `${company}: distance driven and fuel used by each vehicle in March`,
-          columns: ['Vehicle', 'Distance (km)', 'Fuel used (litres)'],
-          rows: vehicles.map((v) => [v.name, num(v.km, 0), num(v.litres, 0)]),
+          title: 'Fuel used in March',
+          columns: ['Vehicle', 'Fuel used (litres)'],
+          rows: vehicles.map((v) => [v.name, num(v.litres, 0)]),
         },
       ],
       questions: [
@@ -546,10 +568,17 @@ export const investments: RawTemplate = {
       title: 'Investment portfolio',
       exhibits: [
         {
+          type: 'bar',
+          title: 'A savings club’s investments at the start of the year (₦ thousand)',
+          unit: '₦ thousand',
+          categories: funds.map((f) => f.name),
+          series: [{ name: 'Amount invested', values: funds.map((f) => f.amount) }],
+        },
+        {
           type: 'table',
-          title: 'A savings club’s investments at the start of the year',
-          columns: ['Fund', 'Amount invested (₦ thousand)', 'Annual return'],
-          rows: funds.map((f) => [f.name, num(f.amount), `${f.rate}%`]),
+          title: 'Annual return on each fund',
+          columns: ['Fund', ...funds.map((f) => f.name)],
+          rows: [['Annual return', ...funds.map((f) => `${f.rate}%`)]],
           note: 'Returns are paid once, at the end of each year.',
         },
       ],
@@ -645,10 +674,17 @@ export const customerSurvey: RawTemplate = {
       title: `${company}: customer survey`,
       exhibits: [
         {
+          type: 'bar',
+          title: `${company}: customer survey respondents by age group`,
+          unit: 'Respondents',
+          categories: rows.map((r) => r.g),
+          series: [{ name: 'Respondents', values: rows.map((r) => r.n) }],
+        },
+        {
           type: 'table',
-          title: `${company}: customer satisfaction survey by age group`,
-          columns: ['Age group', 'Respondents', 'Satisfied'],
-          rows: rows.map((r) => [r.g, r.n, `${r.p}%`]),
+          title: 'Percentage of respondents who were satisfied',
+          columns: ['Age group', ...rows.map((r) => r.g)],
+          rows: [['Satisfied', ...rows.map((r) => `${r.p}%`)]],
           note: 'Every respondent answered either satisfied or not satisfied.',
         },
       ],
@@ -745,10 +781,12 @@ export const priceList: RawTemplate = {
       title: `${company}: safety equipment prices`,
       exhibits: [
         {
-          type: 'table',
-          title: `${company}: price list for personal protective equipment`,
-          columns: ['Item', 'Price per unit'],
-          rows: items.map((i) => [i.name, naira(i.price, 0)]),
+          type: 'bar',
+          horizontal: true,
+          title: `${company}: price list for personal protective equipment (₦ per unit)`,
+          unit: '₦ per unit',
+          categories: items.map((i) => i.name),
+          series: [{ name: 'Price per unit (₦)', values: items.map((i) => i.price) }],
           note: `Orders of ${threshold} or more units of a single item receive a ${disc}% discount on that item. VAT, where charged, is 7.5%.`,
         },
       ],
