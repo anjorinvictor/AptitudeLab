@@ -1,0 +1,7 @@
+node_modules
+dist
+*.local
+.DS_Store
+.vercel
+# The study pack is a commercial document: keep it local, never commit it.
+source_materials/*.pdf

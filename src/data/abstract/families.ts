@@ -1,0 +1,454 @@
+// Abstract (inductive) reasoning pattern families.
+//
+// Each family invents a pattern from a seed. frame(i) draws the i-th figure of
+// the sequence, so the correct answer is always the rule applied one more
+// time. wrong(i) lists distractors for position i, most tempting first, each
+// breaking one of the rules. Tier 1 uses one rule, tier 2 two, tier 3 adds
+// counting, wrap-arounds or three moving parts.
+
+import type { Figure, Fill, ShapeKind, Tier } from '../../types';
+import type { Rng } from '../../lib/rng';
+import { CORNERS, FILL_WORD, GRID3, dots, fig, line, mod, shape } from './shapes';
+
+export interface Pattern {
+  frame: (i: number) => Figure;
+  wrong: (i: number) => Figure[];
+  rules: string[];
+  /** Optional sentence about the specific answer, e.g. a count it must reach. */
+  answerNote?: (i: number) => string;
+}
+
+export interface Family {
+  id: string;
+  tier: Tier;
+  make: (rng: Rng) => Pattern;
+}
+
+const turn = (deg: number) => `${Math.abs(deg)}° ${deg > 0 ? 'clockwise' : 'anticlockwise'}`;
+const ALL_ROTATIONS = [0, 45, 90, 135, 180, 225, 270, 315];
+const fillCycleWords = (fills: Fill[]) => fills.map((f) => FILL_WORD[f]).join(', ');
+
+/* ------------------------------ Tier 1 ------------------------------ */
+
+const rotatingArrow: Family = {
+  id: 'abs-rotating-arrow',
+  tier: 1,
+  make(rng) {
+    const step = rng.pick([45, 90]) * rng.pick([1, -1]);
+    const start = rng.pick(ALL_ROTATIONS);
+    const fill = rng.pick<Fill>(['solid', 'none']);
+    const draw = (r: number) => fig(shape('arrow', 50, 50, 36, fill, { rotate: r }));
+    const at = (i: number) => start + step * i;
+    return {
+      frame: (i) => draw(at(i)),
+      wrong: (i) => [at(i + 1), start - step * i, at(i - 1), at(i) + 180, ...ALL_ROTATIONS.map((r) => at(i) + r)].map(draw),
+      rules: [`The arrow turns ${turn(step)} each time.`],
+    };
+  },
+};
+
+const dotCount: Family = {
+  id: 'abs-dot-count',
+  tier: 1,
+  make(rng) {
+    const s = rng.int(1, 3);
+    const k = rng.pick([1, 2]);
+    const n = (i: number) => s + k * i;
+    return {
+      frame: (i) => fig(dots(n(i))),
+      wrong: (i) => [n(i) - 1, n(i) + 1, n(i) - 2, n(i) + 2, n(i) + 3].filter((c) => c > 0).map((c) => fig(dots(c))),
+      rules: [`Each figure has ${k === 1 ? 'one more dot' : 'two more dots'} than the one before.`],
+    };
+  },
+};
+
+const polygonSides: Family = {
+  id: 'abs-polygon-sides',
+  tier: 1,
+  make(rng) {
+    const fill = rng.pick<Fill>(['none', 'grey']);
+    const poly = (n: number) => fig(shape('polygon', 50, 52, 34, fill, { sides: n }));
+    return {
+      frame: (i) => poly(3 + i),
+      wrong: (i) => [poly(2 + i), poly(4 + i), poly(1 + i), fig(shape('circle', 50, 52, 34, fill))].filter((_, j) => j !== 2 || i >= 2),
+      rules: ['Each shape has one more side than the one before (triangle, square, pentagon, and so on).'],
+    };
+  },
+};
+
+const cornerMove: Family = {
+  id: 'abs-corner-move',
+  tier: 1,
+  make(rng) {
+    const kind = rng.pick<ShapeKind>(['star', 'circle', 'triangle', 'square']);
+    const dir = rng.pick([1, -1]);
+    const start = rng.int(0, 3);
+    const at = (c: number) => {
+      const [x, y] = CORNERS[mod(c, 4)];
+      return fig(shape(kind, x, y, 15, 'solid'));
+    };
+    const c = (i: number) => start + dir * i;
+    return {
+      frame: (i) => at(c(i)),
+      wrong: (i) => [at(c(i) + 2), at(c(i) - dir), at(c(i) + dir), fig(shape(kind, 50, 50, 15, 'solid'))],
+      rules: [`The ${kind} moves one corner ${dir > 0 ? 'clockwise' : 'anticlockwise'} each time.`],
+    };
+  },
+};
+
+const shadeCycle: Family = {
+  id: 'abs-shade-cycle',
+  tier: 1,
+  make(rng) {
+    const fills = rng.sample<Fill>(['none', 'grey', 'solid', 'hatched'], 3);
+    const unused = (['none', 'grey', 'solid', 'hatched'] as Fill[]).find((f) => !fills.includes(f))!;
+    const kind = rng.pick<ShapeKind>(['circle', 'square', 'diamond']);
+    const draw = (f: Fill, k: ShapeKind = kind) => fig(shape(k, 50, 50, 32, f));
+    return {
+      frame: (i) => draw(fills[i % 3]),
+      wrong: (i) => [draw(fills[(i + 1) % 3]), draw(fills[(i + 2) % 3]), draw(unused), draw(fills[i % 3], kind === 'circle' ? 'square' : 'circle')],
+      rules: [`The shading repeats in a cycle of three: ${fillCycleWords(fills)}.`],
+    };
+  },
+};
+
+/* ------------------------------ Tier 2 ------------------------------ */
+
+const dotsAlternating: Family = {
+  id: 'abs-dots-alternating',
+  tier: 2,
+  make(rng) {
+    const s = rng.int(1, 3);
+    const first = rng.pick<Fill>(['solid', 'none']);
+    const other: Fill = first === 'solid' ? 'none' : 'solid';
+    const n = (i: number) => s + i;
+    const f = (i: number) => (i % 2 === 0 ? first : other);
+    const flip = (x: Fill): Fill => (x === 'solid' ? 'none' : 'solid');
+    return {
+      frame: (i) => fig(dots(n(i), f(i))),
+      wrong: (i) => [fig(dots(n(i), flip(f(i)))), fig(dots(n(i) + 1, f(i))), fig(dots(n(i) - 1, f(i))), fig(dots(n(i) + 1, flip(f(i))))],
+      rules: ['Each figure has one more dot than the one before.', `The dots alternate between ${FILL_WORD[first]} and ${FILL_WORD[other]}.`],
+    };
+  },
+};
+
+const clockHands: Family = {
+  id: 'abs-clock-hands',
+  tier: 2,
+  make(rng) {
+    const da = rng.pick([90, -90, 45, -45]);
+    const db = rng.pick([45, -45, 90, -90].filter((d) => d !== da && Math.abs(d) !== Math.abs(da)));
+    const a0 = rng.pick(ALL_ROTATIONS);
+    const b0 = rng.pick(ALL_ROTATIONS.filter((r) => r !== a0));
+    const hand = (deg: number, len: number) => {
+      const rad = (deg * Math.PI) / 180;
+      return line(50, 50, Math.round((50 + len * Math.sin(rad)) * 10) / 10, Math.round((50 - len * Math.cos(rad)) * 10) / 10, len > 25 ? 3 : 5);
+    };
+    const draw = (a: number, b: number) => fig(shape('circle', 50, 50, 42, 'none'), hand(a, 36), hand(b, 20), shape('circle', 50, 50, 3, 'solid'));
+    const A = (i: number) => a0 + da * i;
+    const B = (i: number) => b0 + db * i;
+    return {
+      frame: (i) => draw(A(i), B(i)),
+      wrong: (i) => [draw(A(i), B(i - 1)), draw(A(i - 1), B(i)), draw(B(i), A(i)), draw(A(i), B(i) + 180), draw(A(i) + 180, B(i))],
+      rules: [`The long hand turns ${turn(da)} each time.`, `The short hand turns ${turn(db)} each time.`],
+    };
+  },
+};
+
+function gridFrame(cells: { at: number; fill: Fill }[]) {
+  const g = [8, 36, 64, 92];
+  return fig(
+    g.map((v) => line(v, 8, v, 92, 1.2)),
+    g.map((v) => line(8, v, 92, v, 1.2)),
+    cells.map((c) => shape('square', GRID3[mod(c.at, 9)][0], GRID3[mod(c.at, 9)][1], 11, c.fill)),
+  );
+}
+
+const gridTwoCells: Family = {
+  id: 'abs-grid-two-cells',
+  tier: 2,
+  make(rng) {
+    let d0 = 0;
+    let g0 = 0;
+    do {
+      d0 = rng.int(0, 8);
+      g0 = rng.int(0, 8);
+    } while ([0, 1, 2, 3, 4, 5, 6].some((i) => mod(d0 + i, 9) === mod(g0 - i, 9)));
+    const d = (i: number) => d0 + i;
+    const g = (i: number) => g0 - i;
+    const draw = (dk: number, gr: number) => (mod(dk, 9) === mod(gr, 9) ? null : gridFrame([{ at: dk, fill: 'solid' }, { at: gr, fill: 'grey' }]));
+    return {
+      frame: (i) => draw(d(i), g(i))!,
+      wrong: (i) => [draw(d(i) + 1, g(i)), draw(d(i), g(i) - 1), draw(g(i), d(i)), draw(d(i) - 1, g(i)), draw(d(i), g(i) + 1), draw(d(i) + 2, g(i)), draw(d(i), g(i) - 2), draw(d(i) + 3, g(i))].filter((f): f is Figure => f !== null),
+      rules: [
+        'The black square moves forward one cell in reading order (left to right, then down a row), returning to the top left after the last cell.',
+        'The grey square moves back one cell in reading order each time.',
+      ],
+    };
+  },
+};
+
+const nestedCycle: Family = {
+  id: 'abs-nested-cycle',
+  tier: 2,
+  make(rng) {
+    const k = rng.sample<ShapeKind>(['circle', 'square', 'triangle', 'diamond'], 3);
+    const draw = (outer: ShapeKind, inner: ShapeKind) => fig(shape(outer, 50, 52, 40, 'none'), shape(inner, 50, 54, 13, 'solid'));
+    const K = (n: number) => k[mod(n, 3)];
+    return {
+      frame: (i) => draw(K(i), K(i + 1)),
+      wrong: (i) => [draw(K(i + 1), K(i)), draw(K(i), K(i + 2)), draw(K(i + 1), K(i + 2)), draw(K(i - 1), K(i))],
+      rules: ['The inner shape of each figure becomes the outer shape of the next.', `The shapes repeat in the order ${k.join(', ')}.`],
+    };
+  },
+};
+
+const quadrantDots: Family = {
+  id: 'abs-quadrant-dots',
+  tier: 2,
+  make(rng) {
+    const dir = rng.pick([1, -1]);
+    const q0 = rng.int(0, 3);
+    const c0 = rng.int(5, 6);
+    const draw = (q: number, c: number) =>
+      fig(
+        shape('quadrant', 50, 40, 28, 'solid', { rotate: mod(q, 4) * 90 }),
+        shape('circle', 50, 40, 28, 'none'),
+        line(50, 12, 50, 68, 1.5),
+        line(22, 40, 78, 40, 1.5),
+        c > 0 ? dots(c, 'solid', 7, 85, 4) : [],
+      );
+    const q = (i: number) => q0 + dir * i;
+    const c = (i: number) => c0 - i;
+    return {
+      frame: (i) => draw(q(i), c(i)),
+      wrong: (i) => [draw(q(i) + dir, c(i)), draw(q(i), c(i) + 1), draw(q(i) - dir, c(i)), draw(q(i) + 2, c(i) - 1 >= 0 ? c(i) - 1 : c(i) + 2)],
+      rules: [`The black quarter moves one place ${dir > 0 ? 'clockwise' : 'anticlockwise'} each time.`, 'There is one fewer dot below the circle each time.'],
+    };
+  },
+};
+
+const cornerWithFill: Family = {
+  id: 'abs-corner-fill',
+  tier: 2,
+  make(rng) {
+    const kind = rng.pick<ShapeKind>(['star', 'circle', 'triangle', 'square']);
+    const dir = rng.pick([1, -1]);
+    const start = rng.int(0, 3);
+    const fills = rng.sample<Fill>(['none', 'grey', 'solid', 'hatched'], 3);
+    const draw = (c: number, f: Fill) => {
+      const [x, y] = CORNERS[mod(c, 4)];
+      return fig(shape(kind, x, y, 16, f));
+    };
+    const c = (i: number) => start + dir * i;
+    const f = (i: number) => fills[mod(i, 3)];
+    return {
+      frame: (i) => draw(c(i), f(i)),
+      wrong: (i) => [draw(c(i), f(i + 1)), draw(c(i) + dir, f(i)), draw(c(i) - dir, f(i)), draw(c(i), f(i + 2)), draw(c(i) + 2, f(i + 1))],
+      rules: [`The ${kind} moves one corner ${dir > 0 ? 'clockwise' : 'anticlockwise'} each time.`, `Its shading repeats in a cycle of three: ${fillCycleWords(fills)}.`],
+    };
+  },
+};
+
+const sizeAndFlip: Family = {
+  id: 'abs-size-flip',
+  tier: 2,
+  make(rng) {
+    const kind = rng.pick<ShapeKind>(['square', 'circle', 'diamond']);
+    const sizes = [12, 21, 30, 21];
+    const up0 = rng.pick([0, 180]);
+    const off = rng.int(0, 3);
+    const draw = (s: number, r: number) => fig(shape(kind, 50, 42, s, 'none'), shape('triangle', 50, 86, 8, 'solid', { rotate: r }));
+    const S = (i: number) => sizes[mod(i + off, 4)];
+    const R = (i: number) => up0 + 180 * i;
+    const otherSizes = (i: number) => [12, 21, 30].filter((s) => s !== S(i));
+    return {
+      frame: (i) => draw(S(i), R(i)),
+      wrong: (i) => [draw(S(i), R(i) + 180), ...otherSizes(i).map((s) => draw(s, R(i))), draw(otherSizes(i)[0], R(i) + 180)],
+      rules: [`The ${kind} grows and shrinks in the order small, medium, large, medium, then repeats.`, 'The small triangle flips between pointing up and pointing down.'],
+    };
+  },
+};
+
+/* ------------------------------ Tier 3 ------------------------------ */
+
+function partitions(total: number, rng: Rng): number[] {
+  const all: number[][] = [];
+  const parts = [3, 4, 5, 6];
+  const walk = (left: number, acc: number[], min: number) => {
+    if (left === 0 && acc.length > 0) all.push(acc);
+    if (acc.length === 4) return;
+    for (const p of parts) if (p >= min && p <= left) walk(left - p, [...acc, p], p);
+  };
+  walk(total, [], 3);
+  if (all.length === 0) throw new Error(`No partition for ${total}`);
+  return rng.shuffle(rng.pick(all));
+}
+
+const sideSum: Family = {
+  id: 'abs-side-sum',
+  tier: 3,
+  make(rng) {
+    const t0 = rng.int(4, 6);
+    const step = 2;
+    const draw = (sides: number[]) => {
+      const xs = sides.length === 1 ? [50] : sides.length === 2 ? [30, 70] : sides.length === 3 ? [19, 50, 81] : [27, 73, 27, 73];
+      const ys = sides.length === 4 ? [27, 27, 73, 73] : [50, 50, 50];
+      return fig(sides.map((n, j) => shape('polygon', xs[j], ys[j], sides.length === 4 ? 15 : 13, 'none', { sides: n })));
+    };
+    const cache = new Map<number, number[]>();
+    const comp = (total: number) => {
+      if (!cache.has(total)) cache.set(total, partitions(total, rng));
+      return cache.get(total)!;
+    };
+    // Fix the sequence's compositions up front so frame(i) is stable.
+    for (let i = 0; i <= 6; i++) comp(t0 + step * i);
+    const T = (i: number) => t0 + step * i;
+    return {
+      frame: (i) => draw(comp(T(i))),
+      wrong: (i) => [T(i) + 1, T(i) - 1, T(i) + 2, T(i) - 2, T(i) + 3].filter((t) => t >= 3 && t <= 24).map((t) => draw(partitions(t, rng))),
+      rules: [
+        `Count every side in the figure. The total goes up by ${step} each time (${T(0)}, ${T(1)}, ${T(2)} and so on).`,
+        'The shapes themselves can change; only the total number of sides matters.',
+      ],
+      answerNote: (i) => `So the figure needed has ${T(i)} sides in total.`,
+    };
+  },
+};
+
+const buildingLines: Family = {
+  id: 'abs-building-lines',
+  tier: 3,
+  make(rng) {
+    const corners: [number, number][] = [
+      [18, 18],
+      [82, 18],
+      [82, 82],
+      [18, 82],
+    ];
+    const startSide = rng.int(0, 3);
+    const sides = [0, 1, 2, 3].map((j) => {
+      const a = corners[mod(startSide + j, 4)];
+      const b = corners[mod(startSide + j + 1, 4)];
+      return line(a[0], a[1], b[0], b[1]);
+    });
+    const order = [...sides, line(18, 18, 82, 82), line(82, 18, 18, 82), line(50, 18, 50, 82), line(18, 50, 82, 50)];
+    const s0 = rng.int(1, 2);
+    const n = (i: number) => s0 + i;
+    const draw = (segs: typeof order) => fig(segs);
+    return {
+      frame: (i) => draw(order.slice(0, n(i))),
+      wrong: (i) => [
+        draw(order.slice(0, n(i) - 1)),
+        draw(order.slice(0, n(i) + 1)),
+        draw([...order.slice(0, n(i) - 1), order[n(i)]]),
+        draw(order.slice(1, n(i) + 1)),
+      ].filter((f) => f.type === 'shapes' && f.shapes.length > 0),
+      rules: ['Each figure adds one line.', 'Lines are added clockwise round the square first, then the two diagonals, then the vertical and horizontal centre lines.'],
+    };
+  },
+};
+
+const swapAndShade: Family = {
+  id: 'abs-swap-shade',
+  tier: 3,
+  make(rng) {
+    const [a, b] = rng.sample<ShapeKind>(['circle', 'square', 'triangle', 'star'], 2);
+    const fills = rng.sample<Fill>(['none', 'grey', 'solid'], 3);
+    const leftFirst = rng.chance(0.5);
+    const draw = (aLeft: boolean, af: Fill, bf: Fill) =>
+      fig(shape(a, aLeft ? 28 : 72, 50, 17, af), shape(b, aLeft ? 72 : 28, 50, 17, bf));
+    const L = (i: number) => (i % 2 === 0) === leftFirst;
+    const F = (i: number) => fills[mod(i, 3)];
+    return {
+      frame: (i) => draw(L(i), F(i), 'hatched'),
+      wrong: (i) => [draw(!L(i), F(i), 'hatched'), draw(L(i), F(i + 1), 'hatched'), draw(L(i), F(i), 'solid'), draw(!L(i), F(i + 2), 'hatched'), draw(L(i), F(i + 2), 'hatched')],
+      rules: ['The two shapes swap sides each time.', `The ${a}'s shading repeats in a cycle of three: ${fillCycleWords(fills)}.`, `The ${b} is always striped.`],
+    };
+  },
+};
+
+const invertCycle: Family = {
+  id: 'abs-invert-cycle',
+  tier: 3,
+  make(rng) {
+    const inner = rng.sample<ShapeKind>(['square', 'triangle', 'star', 'diamond'], 3);
+    const darkFirst = rng.chance(0.5);
+    const draw = (dark: boolean, k: ShapeKind) => fig(shape('circle', 50, 50, 38, dark ? 'solid' : 'none'), shape(k, 50, 52, 17, dark ? 'white' : 'solid'));
+    const D = (i: number) => (i % 2 === 0) === darkFirst;
+    const K = (i: number) => inner[mod(i, 3)];
+    return {
+      frame: (i) => draw(D(i), K(i)),
+      wrong: (i) => [draw(!D(i), K(i)), draw(D(i), K(i + 1)), draw(D(i), K(i + 2)), draw(!D(i), K(i + 1))],
+      rules: ['The colours swap each time: a black circle has a white shape inside; an unshaded circle has a black shape inside.', `The inner shape repeats in the order ${inner.join(', ')}.`],
+    };
+  },
+};
+
+const twoTrack: Family = {
+  id: 'abs-two-track',
+  tier: 3,
+  make(rng) {
+    const ys = [17, 39, 61, 83];
+    const l0 = rng.int(0, 3);
+    const r0 = rng.int(0, 3);
+    const rStep = rng.pick([1, 2]);
+    const slots = [35, 65].flatMap((x) => ys.map((y) => shape('circle', x, y, 2.5, 'grey')));
+    const draw = (l: number, r: number) =>
+      fig(slots, shape('circle', 35, ys[mod(l, 4)], 9, 'solid'), shape('triangle', 65, ys[mod(r, 4)], 9, 'none'));
+    const Lp = (i: number) => l0 + i;
+    const Rp = (i: number) => r0 - rStep * i;
+    return {
+      frame: (i) => draw(Lp(i), Rp(i)),
+      wrong: (i) => [draw(Lp(i) - 1, Rp(i)), draw(Lp(i), Rp(i) + rStep), draw(Lp(i) + 1, Rp(i)), draw(Lp(i), Rp(i) - 1), draw(Rp(i), Lp(i))],
+      rules: [
+        'The black circle moves down one position each time, going back to the top after the bottom.',
+        `The triangle moves up ${rStep === 1 ? 'one position' : 'two positions'} each time, going back to the bottom after the top.`,
+      ],
+    };
+  },
+};
+
+const arrowsPair: Family = {
+  id: 'abs-arrows-pair',
+  tier: 3,
+  make(rng) {
+    const dl = rng.pick([45, -45]);
+    const dr = rng.pick([90, -90]);
+    const l0 = rng.pick(ALL_ROTATIONS);
+    const r0 = rng.pick([0, 90, 180, 270]);
+    const solidFirst = rng.chance(0.5);
+    const draw = (l: number, r: number, solid: boolean) =>
+      fig(shape('arrow', 28, 50, 19, solid ? 'solid' : 'none', { rotate: l }), shape('arrow', 72, 50, 19, solid ? 'solid' : 'none', { rotate: r }));
+    const Lr = (i: number) => l0 + dl * i;
+    const Rr = (i: number) => r0 + dr * i;
+    const S = (i: number) => (i % 2 === 0) === solidFirst;
+    return {
+      frame: (i) => draw(Lr(i), Rr(i), S(i)),
+      wrong: (i) => [draw(Lr(i), Rr(i), !S(i)), draw(Lr(i) + dl, Rr(i), S(i)), draw(Lr(i), Rr(i) - dr, S(i)), draw(Rr(i), Lr(i), S(i)), draw(Lr(i) - dl, Rr(i) + dr, S(i))],
+      rules: [`The left arrow turns ${turn(dl)} each time.`, `The right arrow turns ${turn(dr)} each time.`, 'Both arrows switch between black and unshaded each time.'],
+    };
+  },
+};
+
+export const FAMILIES: Family[] = [
+  rotatingArrow,
+  dotCount,
+  polygonSides,
+  cornerMove,
+  shadeCycle,
+  dotsAlternating,
+  clockHands,
+  gridTwoCells,
+  nestedCycle,
+  quadrantDots,
+  cornerWithFill,
+  sizeAndFlip,
+  sideSum,
+  buildingLines,
+  swapAndShade,
+  invertCycle,
+  twoTrack,
+  arrowsPair,
+];
+

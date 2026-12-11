@@ -1,0 +1,157 @@
+@import 'tailwindcss';
+
+/*
+  AptitudeLab design tokens.
+  The interface is black and white, like a printed test booklet.
+  Colour is reserved for charts (series-*) and answer status (answered, review, correct, wrong).
+*/
+@theme {
+  --font-sans: 'Public Sans Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+
+  --color-paper: #ffffff;
+  --color-canvas: #f3f4f5;
+  --color-ink: #17191e;
+  --color-ink-soft: #3c4049;
+  --color-muted: #686d76;
+  --color-line: #dcdee2;
+  --color-line-strong: #b8bbc1;
+  --color-hover: #eceef0;
+
+  /* Status: palette and review */
+  --color-answered: #1d7a47;
+  --color-answered-soft: #e6f3ec;
+  --color-review: #c25e0a;
+  --color-review-soft: #fbefe3;
+  --color-wrong: #b42318;
+  --color-wrong-soft: #fbeae8;
+  --color-warn: #b45309;
+
+  /* Chart series, validated for colour-vision deficiency (adjacent pairs) */
+  --color-series-1: #257de0;
+  --color-series-2: #f47230;
+  --color-series-3: #00b894;
+  --color-series-4: #f2a600;
+  --color-series-5: #ee7fac;
+
+  --radius-card: 10px;
+  --radius-control: 6px;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: 'tnum' 0;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: #d6d9de;
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    height: 2.75rem;
+    padding: 0 1.15rem;
+    border-radius: var(--radius-control);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    border: 1px solid transparent;
+    transition: background-color 120ms, border-color 120ms, color 120ms;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-ink);
+    color: #fff;
+  }
+  .btn-primary:not(:disabled):hover {
+    background: #000;
+  }
+  .btn-secondary {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    border-color: var(--color-line-strong);
+  }
+  .btn-secondary:not(:disabled):hover {
+    background: var(--color-hover);
+    border-color: var(--color-ink-soft);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--color-ink);
+  }
+  .btn-ghost:not(:disabled):hover {
+    background: var(--color-hover);
+  }
+  .btn-sm {
+    height: 2.25rem;
+    padding: 0 0.85rem;
+    font-size: 0.875rem;
+  }
+
+  .panel {
+    background: var(--color-paper);
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-card);
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .passage p + p {
+    margin-top: 1em;
+  }
+}
+
+/* Hatched fill used by abstract figures */
+.hatch-line {
+  stroke: var(--color-ink);
+  stroke-width: 1.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  html,
+  body {
+    background: #fff !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-break {
+    break-inside: avoid;
+  }
+  .panel {
+    border-color: #999;
+  }
+}
