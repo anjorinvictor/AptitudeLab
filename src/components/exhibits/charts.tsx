@@ -184,7 +184,9 @@ export function LineChart({ categories, series, unit, valueSuffix = '' }: BarPro
   const all = series.flatMap((s) => s.values);
   const { bottom, top, step } = niceRange(Math.min(...all), Math.max(...all));
   const y = (v: number) => m.t + ph - ((v - bottom) / (top - bottom)) * ph;
-  const x = (i: number) => m.l + (pw / (categories.length - 1 || 1)) * i;
+  // Inset the first and last points so their labels clear the axis numbers.
+  const inset = 22;
+  const x = (i: number) => m.l + inset + ((pw - 2 * inset) / (categories.length - 1 || 1)) * i;
   const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => Math.round((bottom + i * step) * 1e6) / 1e6);
 
   return (

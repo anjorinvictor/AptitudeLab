@@ -119,21 +119,21 @@ export function Calculator() {
 
   return (
     <div role="group" aria-label="Calculator" onKeyDown={onKeyDown}>
-      <p className="mb-2 text-[14px] font-semibold">Calculator</p>
-      <div className="mb-2 rounded-[6px] border border-line-strong bg-canvas px-3 py-1.5 text-right">
-        <p className="tabular h-4 truncate text-[12px] leading-4 text-muted">{pending}</p>
-        <p className="tabular truncate text-[22px] font-semibold leading-8 text-ink" aria-live="polite" aria-atomic>
+      <p className="mb-1.5 text-[14px] font-semibold">Calculator</p>
+      <div className="mb-1.5 rounded-[6px] border border-line-strong bg-canvas px-3 py-0.5 text-right">
+        <p className="tabular h-4 truncate text-[11px] leading-4 text-muted">{pending}</p>
+        <p className="tabular truncate text-[20px] font-semibold leading-7 text-ink" aria-live="polite" aria-atomic>
           {s.display}
         </p>
       </div>
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="grid grid-cols-4 gap-1">
         {KEYS.map(({ k, label, kind, wide }) => (
           <button
             key={k}
             type="button"
             onClick={() => press(k)}
             aria-label={NAMES[k] ?? k}
-            className={`tabular h-9 rounded-[6px] border text-[15px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
+            className={`tabular h-8 rounded-[6px] border text-[14px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
               wide ? 'col-span-2' : ''
             } ${
               kind === 'eq'

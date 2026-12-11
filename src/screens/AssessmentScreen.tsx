@@ -241,17 +241,28 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
           )}
         </main>
 
-        <aside className="flex min-h-0 flex-col border-l border-line bg-paper">
-          <div className="min-h-0 flex-1 overflow-y-auto p-6">
-            <p className="mb-4 text-[14px] font-semibold">Questions</p>
-            <QuestionPalette items={items} current={index} answers={attempt.answers} flagged={flagged} onGo={onGo} />
+        {/* With the calculator, the sidebar scrolls as one column so neither part squeezes the other. */}
+        <aside className={`flex min-h-0 flex-col border-l border-line bg-paper ${category === 'numerical' ? 'overflow-y-auto' : ''}`}>
+          <div className={category === 'numerical' ? 'shrink-0 px-5 pt-4 pb-3' : 'min-h-0 flex-1 overflow-y-auto p-6'}>
+            {category === 'numerical' ? (
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <p className="text-[14px] font-semibold">Questions</p>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
+                  Submit test
+                </button>
+              </div>
+            ) : (
+              <p className="mb-4 text-[14px] font-semibold">Questions</p>
+            )}
+            <QuestionPalette items={items} current={index} answers={attempt.answers} flagged={flagged} onGo={onGo} compact={category === 'numerical'} />
           </div>
           {category === 'numerical' && (
-            <div className="border-t border-line px-6 py-4">
+            <div className="shrink-0 border-t border-line px-5 py-3">
               <Calculator />
             </div>
           )}
-          <div className="border-t border-line p-6">
+          {/* Numerical tests show Submit beside the question numbers instead, to leave room for the calculator. */}
+          <div className={`border-t border-line p-6 ${category === 'numerical' ? 'hidden' : ''}`}>
             <p className="tabular mb-3 text-[13px] text-muted">
               {unanswered === 0 ? 'All questions answered.' : `${unanswered} not answered yet.`}
             </p>
