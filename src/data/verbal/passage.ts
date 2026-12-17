@@ -37,6 +37,7 @@ export function passage(id: string, tier: Tier, title: string, text: string[], s
     id: `${id}-${i + 1}`,
     category: 'verbal',
     prompt,
+    statement: true,
     options: VERBAL_OPTIONS,
     answer,
     evidence,

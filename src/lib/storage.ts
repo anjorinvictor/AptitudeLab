@@ -1,12 +1,12 @@
 // Everything is kept in the browser. Nothing is sent anywhere.
 //  - The current attempt lives in sessionStorage, so a refresh resumes it
 //    (with the timer still running) but closing the tab forgets it.
-//  - The list of passages already seen lives in localStorage, so retakes
-//    show new passages first.
+//  - The list of passages and questions already seen lives in localStorage, so
+//    retakes show new ones first, then the ones seen longest ago.
 
 import type { Attempt } from '../types';
 
-const ATTEMPT_KEY = 'aptitudelab.attempt.v2';
+const ATTEMPT_KEY = 'aptitudelab.attempt.v3';
 const NAME_KEY = 'aptitudelab.candidate.v1';
 const SEEN_KEY = 'aptitudelab.seen.v1';
 
@@ -37,9 +37,14 @@ export const saveAttempt = (a: Attempt | null) => write(session, ATTEMPT_KEY, a)
 export const loadName = () => read<string>(session, NAME_KEY) ?? '';
 export const saveName = (n: string) => write(session, NAME_KEY, n);
 
-export const loadSeen = () => new Set(read<string[]>(local, SEEN_KEY) ?? []);
+/** Ids already shown, with their order: a higher number was seen more recently. */
+export type Seen = ReadonlyMap<string, number>;
+
+export const loadSeen = (): Seen => new Map((read<string[]>(local, SEEN_KEY) ?? []).map((id, i) => [id, i]));
+
+/** Moves the ids to the end of the list, so the order stays oldest first. */
 export function addSeen(ids: string[]) {
-  const seen = loadSeen();
-  ids.forEach((id) => seen.add(id));
-  write(local, SEEN_KEY, [...seen]);
+  const fresh = new Set(ids);
+  const list = [...loadSeen().keys()].filter((id) => !fresh.has(id));
+  write(local, SEEN_KEY, [...list, ...fresh]);
 }

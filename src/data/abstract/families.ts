@@ -8,7 +8,8 @@
 
 import type { Figure, Fill, Shape, ShapeKind, Tier } from '../../types';
 import type { Rng } from '../../lib/rng';
-import { CORNERS, FILL_WORD, GRID3, dots, fig, line, mod, shape } from './shapes';
+import { NEW_SMALL, NEW_TIER_2, NEW_TIER_3 } from './moreFamilies';
+import { ALL_ROTATIONS, CORNERS, FILL_WORD, GRID3, dots, fig, fillCycleWords, flipFill, line, mod, shape, tri } from './shapes';
 
 export interface Pattern {
   frame: (i: number) => Figure;
@@ -25,8 +26,6 @@ export interface Family {
 }
 
 const turn = (deg: number) => `${Math.abs(deg)}° ${deg > 0 ? 'clockwise' : 'anticlockwise'}`;
-const ALL_ROTATIONS = [0, 45, 90, 135, 180, 225, 270, 315];
-const fillCycleWords = (fills: Fill[]) => fills.map((f) => FILL_WORD[f]).join(', ');
 
 /* ------------------------------ Tier 1 ------------------------------ */
 
@@ -446,8 +445,6 @@ const RING8: [number, number][] = [
   [18, 82],
   [18, 50],
 ];
-const tri = (i: number) => (i * (i + 1)) / 2;
-const flipFill = (f: Fill): Fill => (f === 'solid' ? 'none' : 'solid');
 
 const acceleratingStar: Family = {
   id: 'abs-accelerating-star',
@@ -571,14 +568,15 @@ const pendulum: Family = {
   id: 'abs-pendulum',
   tier: 3,
   make(rng) {
-    const swing = [40, 0, -40, 0];
+    const swing = [38, 0, -38, 0];
+    const cord = 52;
     const off = rng.int(0, 3);
     const fills = rng.sample<Fill>(['solid', 'grey', 'none', 'hatched'], 3);
     const bigFirst = rng.chance(0.5);
     const draw = (a: number, f: Fill, big: boolean) => {
       const rad = (a * Math.PI) / 180;
-      const bx = Math.round((50 + 58 * Math.sin(rad)) * 10) / 10;
-      const by = Math.round((14 + 58 * Math.cos(rad)) * 10) / 10;
+      const bx = Math.round((50 + cord * Math.sin(rad)) * 10) / 10;
+      const by = Math.round((14 + cord * Math.cos(rad)) * 10) / 10;
       return fig(line(20, 14, 80, 14, 3), line(50, 14, bx, by, 2.5), shape('circle', bx, by, big ? 13 : 8, f));
     };
     const A = (i: number) => swing[mod(i + off, 4)];
@@ -586,7 +584,7 @@ const pendulum: Family = {
     const B = (i: number) => (i % 2 === 0) === bigFirst;
     return {
       frame: (i) => draw(A(i), F(i), B(i)),
-      wrong: (i) => [draw(-A(i) || 40, F(i), B(i)), draw(A(i), F(i + 1), B(i)), draw(A(i), F(i), !B(i)), draw(A(i + 1), F(i), B(i)), draw(A(i), F(i + 2), B(i)), draw(A(i - 1), F(i), !B(i))],
+      wrong: (i) => [draw(-A(i) || swing[0], F(i), B(i)), draw(A(i), F(i + 1), B(i)), draw(A(i), F(i), !B(i)), draw(A(i + 1), F(i), B(i)), draw(A(i), F(i + 2), B(i)), draw(A(i - 1), F(i), !B(i))],
       rules: [
         'The pendulum swings in a repeating pattern: right, middle, left, middle.',
         `The weight’s shading repeats in a cycle of three: ${fillCycleWords(fills)}.`,
@@ -710,10 +708,13 @@ export const FAMILIES: Family[] = [
   ...[acceleratingStar, notchCount, growingBlocks, missingQuarter].map((f) => retier(f, 2)),
   composite('abs-split-mixed', 2, SPLIT, () => [...ONE_RULE, ...TWO_RULE]),
   composite('abs-quad-simple', 2, QUAD, () => ONE_RULE),
+  ...NEW_TIER_2,
   // Hard and Extreme: every part has two or three rules of its own.
   composite('abs-split-hard', 3, SPLIT, () => TWO_RULE),
   composite('abs-split-expert', 3, SPLIT, () => [...TWO_RULE, swapAndShade, invertCycle, twoTrack, arrowsPair]),
   composite('abs-split-pack', 3, SPLIT, () => [...PACK_SMALL, ...TWO_RULE]),
   composite('abs-quad-mixed', 3, QUAD, () => [...ONE_RULE, clockHands, nestedCycle, cornerWithFill, sizeAndFlip, dotsAlternating]),
   composite('abs-quad-hard', 3, QUAD, () => [...TWO_RULE, ...PACK_SMALL]),
+  composite('abs-split-blocks', 3, SPLIT, () => [...NEW_SMALL, missingQuarter, pendulum, nestedCycle, clockHands]),
+  ...NEW_TIER_3,
 ];

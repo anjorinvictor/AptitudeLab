@@ -258,7 +258,7 @@ export const staffAbsence: RawTemplate = {
 
     const top = depts.reduce((a, b) => (b.avg > a.avg ? b : a));
     const mostDays = depts.reduce((a, b) => (b.days > a.days ? b : a));
-    const b1 = textOptions(rng, top.name, names.filter((n) => n !== top.name), 4, true);
+    const b1 = textOptions(rng, top.name, names.filter((n) => n !== top.name), 4, names);
 
     const x = rng.pick(depts);
     const share = (x.staff / totalStaff) * 100;
@@ -349,17 +349,17 @@ export const contractorQuotes: RawTemplate = {
     const job = rng.pick(['refurbishing a warehouse roof', 'building a perimeter wall', 'rewiring an office block', 'resurfacing a car park']);
     let quotes: { name: string; materials: number; labour: number; equipment: number; total: number }[];
     do {
-      quotes = ['Contractor P', 'Contractor Q', 'Contractor R'].map((name) => {
+      quotes = ['Contractor P', 'Contractor Q', 'Contractor R', 'Contractor S'].map((name) => {
         const materials = rng.step(1200, 2400, 60);
         const labour = rng.step(600, 1200, 60);
         const equipment = rng.step(120, 480, 60);
         return { name, materials, labour, equipment, total: materials + labour + equipment };
       });
-    } while (new Set(quotes.map((x) => x.total)).size < 3 || new Set(quotes.map((x) => x.equipment)).size < 3);
+    } while (new Set(quotes.map((x) => x.total)).size < 4 || new Set(quotes.map((x) => x.equipment)).size < 4);
 
     const lowest = quotes.reduce((a, b) => (b.total < a.total ? b : a));
     const lowestMaterials = quotes.reduce((a, b) => (b.materials < a.materials ? b : a));
-    const b1 = textOptions(rng, lowest.name, [...quotes.filter((x) => x !== lowest).map((x) => x.name), 'All three are equal'], 4, true);
+    const b1 = textOptions(rng, lowest.name, quotes.filter((x) => x !== lowest).map((x) => x.name), 4, quotes.map((x) => x.name));
 
     const x = rng.pick(quotes);
     const share = (x.labour / x.total) * 100;
@@ -453,7 +453,7 @@ export const fleetFuel: RawTemplate = {
     });
     const best = vehicles.reduce((a, b) => (b.eff > a.eff ? b : a));
     const furthest = vehicles.reduce((a, b) => (b.km > a.km ? b : a));
-    const b1 = textOptions(rng, best.name, vehicles.filter((v) => v !== best).map((v) => v.name), 4, true);
+    const b1 = textOptions(rng, best.name, vehicles.filter((v) => v !== best).map((v) => v.name), 4, vehicles.map((v) => v.name));
 
     const price = rng.step(800, 1300, 50);
     const x = rng.pick(vehicles);
@@ -560,7 +560,7 @@ export const investments: RawTemplate = {
 
     const best = funds.reduce((a, b) => (b.ret > a.ret ? b : a));
     const highestRate = funds.reduce((a, b) => (b.rate > a.rate ? b : a));
-    const b4 = textOptions(rng, best.name, funds.filter((f) => f !== best).map((f) => f.name), 4, true);
+    const b4 = textOptions(rng, best.name, funds.filter((f) => f !== best).map((f) => f.name), 4, funds.map((f) => f.name));
 
     return {
       id,
@@ -666,7 +666,7 @@ export const customerSurvey: RawTemplate = {
 
     const fewestUnsat = rows.reduce((m, r) => (r.n - r.sat < m.n - m.sat ? r : m));
     const highestPct = rows.reduce((m, r) => (r.p > m.p ? r : m));
-    const b4 = textOptions(rng, fewestUnsat.g, groups.filter((g) => g !== fewestUnsat.g), 5, true);
+    const b4 = textOptions(rng, fewestUnsat.g, groups.filter((g) => g !== fewestUnsat.g), 5, groups);
 
     return {
       id,

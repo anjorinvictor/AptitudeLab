@@ -11,8 +11,11 @@ import type { Rng } from './rng';
  * Set by the assessment builder before a group is generated.
  */
 let level: Tier = 2;
-export function setOptionLevel(tier: Tier) {
+let noneAllowed = true;
+/** `allowNone` controls whether Hard questions may end with "None of these". */
+export function setOptionLevel(tier: Tier, allowNone = true) {
   level = tier;
+  noneAllowed = allowNone;
 }
 export const optionCount = () => (level === 1 ? 4 : 5);
 
@@ -28,26 +31,29 @@ export interface Built {
 export const NONE_OF_THESE = 'None of these';
 
 /**
- * Text options: the correct label plus distractors, shuffled.
+ * Text options: the correct label plus distractors, shuffled. Pass `order` to
+ * list them the way the chart or table does (days, years, departments) instead.
  * Duplicates of the correct label (or of each other) are dropped.
  */
-export function textOptions(rng: Rng, correct: string, distractors: string[], count = optionCount(), keepOrder = false): Built {
+export function textOptions(rng: Rng, correct: string, distractors: string[], count = optionCount(), order?: string[]): Built {
   const labels = [correct];
   for (const d of distractors) {
     if (labels.length >= count) break;
     if (!labels.includes(d)) labels.push(d);
   }
   if (labels.length < 2) throw new Error(`Not enough distinct options for "${correct}"`);
-  const ordered = keepOrder ? labels : rng.shuffle(labels);
+  const ordered = order ? labels.sort((a, b) => order.indexOf(a) - order.indexOf(b)) : rng.shuffle(labels);
   const options = ordered.map((label, i) => ({ id: LETTERS[i], label }));
   const find = (label: string) => options.find((o) => o.label === label)?.id;
   return { options, answer: find(correct)!, idOf: find };
 }
 
 /**
- * Numeric options. Distractors come first from the common mistakes given,
- * then from near misses around the correct value, until there are `count`.
- * Options are listed in ascending order, as in printed aptitude tests.
+ * Numeric options, listed in ascending order as in printed aptitude tests.
+ *
+ * The place of the right answer in that list is picked first, so every letter
+ * is right equally often. The wrong options on each side of it are the common
+ * mistakes given that fit there, then near misses.
  */
 export function numberOptions(
   rng: Rng,
@@ -56,72 +62,78 @@ export function numberOptions(
   format: (n: number) => string,
   count = optionCount(),
 ): Built {
-  const seen = new Set<string>();
-  const values: number[] = [];
-  const add = (v: number) => {
-    if (!Number.isFinite(v) || v < 0) return;
+  const correctKey = format(correct);
+  // Hard tests, like the printed pack, sometimes end with "None of these",
+  // and sometimes that is the right answer.
+  const none = level === 3 && noneAllowed && rng.chance(0.4);
+  const noneCorrect = none && rng.chance(0.35);
+  const need = count - (none ? 1 : 0) - (noneCorrect ? 0 : 1);
+  const wantLower = rng.int(0, need);
+
+  const seen = new Set([correctKey]);
+  const lower: number[] = [];
+  const upper: number[] = [];
+  const add = (v: number, cap = true) => {
+    if (!Number.isFinite(v) || v < 0 || v === correct) return;
+    const side = v < correct ? lower : upper;
+    if (cap && side.length >= (side === lower ? wantLower : need - wantLower)) return;
     const key = format(v);
     if (seen.has(key)) return;
     seen.add(key);
-    values.push(v);
+    side.push(v);
   };
-  add(correct);
-  for (const m of rng.shuffle(mistakes)) {
-    if (values.length >= count) break;
-    add(m);
-  }
-  const nudges =
-    level === 3
-      ? [0.95, 1.05, 0.9, 1.1, 0.97, 1.03, 0.85, 1.15, 0.8, 1.2, 0.7, 1.3]
-      : level === 1
-        ? [0.8, 1.2, 0.75, 1.25, 0.6, 1.4, 0.5, 1.5, 0.9, 1.1]
-        : [0.9, 1.1, 0.8, 1.2, 0.95, 1.05, 0.75, 1.25, 0.85, 1.15, 0.7, 1.3, 0.6, 1.4];
-  for (const k of nudges) {
-    if (values.length >= count) break;
-    add(nudgeNicely(correct * k, correct));
-  }
-  // Small answers (e.g. 1.5%) can round every near miss to the same label: step outwards instead.
-  const unit = Math.abs(correct) < 10 ? 0.5 : Math.abs(correct) < 100 ? 5 : 5 * 10 ** (Math.floor(Math.log10(Math.abs(correct))) - 1);
-  for (const k of [1, -1, 2, -2, 3, 4, -3, 5, 6, 8]) {
-    if (values.length >= count) break;
-    add(correct + k * unit);
-  }
-  if (values.length < count) throw new Error(`Could not build ${count} options for ${correct}`);
-  const correctKey = format(correct);
+  const full = () => lower.length + upper.length >= need;
 
-  // Hard tests, like the printed pack, sometimes end with "None of these",
-  // and sometimes that is the right answer.
-  if (level === 3 && rng.chance(0.4)) {
-    const noneCorrect = rng.chance(0.35);
-    const wrong = values.slice(1);
-    // Drop either the correct value or the least tempting distractor (the last one added).
-    const kept = (noneCorrect ? wrong : [correct, ...wrong.slice(0, -1)]).sort((a, b) => a - b);
-    const options = [...kept.map((v, i) => ({ id: LETTERS[i], label: format(v) })), { id: LETTERS[kept.length], label: NONE_OF_THESE }];
-    const find = (label: string) => options.find((o) => o.label === label)?.id;
-    return {
-      options,
-      answer: noneCorrect ? LETTERS[kept.length] : find(correctKey)!,
-      idOf: (label) => find(label),
-      noneCorrect: noneCorrect ? correctKey : undefined,
-    };
-  }
+  for (const m of rng.shuffle(mistakes)) add(m);
+  const near = nearMisses(correct);
+  for (const v of near) if (v > 0) add(v);
+  // Small answers can run out of room below: take the rest from the other side.
+  for (const v of near) if (!full()) add(v, false);
+  if (!full()) throw new Error(`Could not build ${count} options for ${correct}`);
 
-  values.sort((a, b) => a - b);
+  const values = [...lower, ...(noneCorrect ? [] : [correct]), ...upper].sort((a, b) => a - b);
   const options = values.map((v, i) => ({ id: LETTERS[i], label: format(v) }));
+  if (none) options.push({ id: LETTERS[values.length], label: NONE_OF_THESE });
   const find = (label: string) => options.find((o) => o.label === label)?.id;
   return {
     options,
-    answer: find(correctKey)!,
-    idOf: (label) => find(label),
+    answer: noneCorrect ? LETTERS[values.length] : find(correctKey)!,
+    idOf: find,
+    noneCorrect: noneCorrect ? correctKey : undefined,
   };
 }
 
-/** Rounds a near-miss so it looks as tidy as the correct answer does. */
-function nudgeNicely(v: number, like: number): number {
-  const decimals = (String(like).split('.')[1] ?? '').length;
-  if (decimals > 0) return Number(v.toFixed(Math.min(decimals, 2)));
-  if (Math.abs(like) >= 1000) return Math.round(v / 10) * 10;
-  return Math.round(v);
+/** Wrong values close to the right one on both sides, closest in difficulty first, and just as round: 700 gets 600 and 800, not 665. */
+function nearMisses(correct: number): number[] {
+  // Adding and multiplying can leave 172.00000000000003 behind.
+  const right = Number(correct.toPrecision(12));
+  const spread = level === 3 ? [0.05, 0.1, 0.03, 0.15, 0.2, 0.3] : level === 1 ? [0.2, 0.25, 0.4, 0.5, 0.1] : [0.1, 0.2, 0.05, 0.25, 0.15, 0.3, 0.4];
+  const step = tidyStep(right);
+  const decimals = Math.min((String(right).split('.')[1] ?? '').length, 2);
+  const tidy = (v: number) => Number(v.toFixed(decimals));
+  const out: number[] = [];
+  for (const k of spread) {
+    // At least one step away, so rounding never lands back on the right answer.
+    const gap = Math.max(1, Math.round((right * k) / step)) * step;
+    out.push(tidy(right - gap), tidy(right + gap));
+  }
+  for (let j = 1; j <= 8; j++) out.push(tidy(right - j * step), tidy(right + j * step));
+  // Answers shown to fewer places than they are worked out to can still print alike: step further out.
+  const unit = Math.abs(right) < 10 ? 0.5 : Math.abs(right) < 100 ? 5 : 5 * 10 ** (Math.floor(Math.log10(Math.abs(right))) - 1);
+  for (let j = 1; j <= 8; j++) out.push(right - j * unit, right + j * unit);
+  return out;
+}
+
+/** The largest round step (1, 2 or 5 and their tens) that divides the value and is small beside it. */
+function tidyStep(value: number): number {
+  if (!Number.isInteger(value)) return 10 ** -Math.min((String(value).split('.')[1] ?? '').length, 2);
+  let best = 1;
+  for (let tens = 1; tens <= Math.abs(value); tens *= 10)
+    for (const k of [1, 2, 5]) {
+      const step = k * tens;
+      if (step <= Math.abs(value) * 0.15 && value % step === 0) best = step;
+    }
+  return best;
 }
 
 /** Wrong-answer notes keyed by option id, skipping mistakes that were not used. */

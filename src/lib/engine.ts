@@ -1,26 +1,23 @@
-// Builds tests from the question bank, rebuilds them from a saved attempt,
-// and marks them.
+// Builds test sections from the question bank, rebuilds them from a saved
+// attempt, and marks them.
 
-import type { Attempt, Category, Difficulty, GroupRef, GroupTemplate, QuestionGroup, QuestionStatus, TestItem, Tier } from '../types';
+import type { Difficulty, GroupRef, GroupTemplate, Question, QuestionGroup, QuestionStatus, SectionConfig, TestItem, Tier } from '../types';
 import { verbalGroups } from '../data/verbalQuestions';
-import { numericalGroups, numericalTemplates } from '../data/numericalQuestions';
+import { comprehensionGroups } from '../data/comprehensionQuestions';
+import { generalGroups } from '../data/generalQuestions';
+import { numericalGroups, numericalTemplates, quickTemplates } from '../data/numericalQuestions';
 import { abstractGroups, abstractTemplates } from '../data/abstractQuestions';
-import { assessmentById, testShape } from '../data/assessments';
-import { createRng, newSeed } from './rng';
+import { sectionShape } from '../data/assessments';
+import { LETTERS } from './format';
+import { createRng, newSeed, type Rng } from './rng';
+import type { Seen } from './storage';
 
-const STATIC: Record<Category, QuestionGroup[]> = {
-  verbal: verbalGroups,
-  numerical: numericalGroups,
-  abstract: abstractGroups,
-};
+const GROUP_BY_ID = new Map([...verbalGroups, ...comprehensionGroups, ...generalGroups, ...numericalGroups, ...abstractGroups].map((g) => [g.id, g]));
+const TEMPLATE_BY_ID = new Map([...numericalTemplates, ...quickTemplates, ...abstractTemplates].map((t) => [t.id, t]));
 
-const TEMPLATES: Record<Category, GroupTemplate[]> = {
-  verbal: [],
-  numerical: numericalTemplates,
-  abstract: abstractTemplates,
-};
+const TIERS: Tier[] = [1, 2, 3];
 
-/** Which tiers a difficulty draws from, in order of preference. */
+/** Dragnet-style tests: which tiers a difficulty draws from, in order of preference. */
 const TIER_ORDER: Record<Difficulty, Tier[]> = {
   easy: [1, 2, 3],
   normal: [2, 1, 3],
@@ -28,16 +25,212 @@ const TIER_ORDER: Record<Difficulty, Tier[]> = {
   extreme: [3, 2, 1],
 };
 
-export const buildTier = (d: Difficulty): Tier => (d === 'easy' ? 1 : d === 'normal' ? 2 : 3);
+/** Last-test format and mocks: the share of easy, medium and hard questions at each difficulty. */
+const MIX: Record<Difficulty, [number, number, number]> = {
+  easy: [0.8, 0.2, 0],
+  normal: [0.4, 0.4, 0.2],
+  hard: [0.1, 0.4, 0.5],
+  extreme: [0, 0.3, 0.7],
+};
 
-/** True when a category has any questions at all. */
-export function hasQuestions(category: Category): boolean {
-  return STATIC[category].length > 0 || TEMPLATES[category].length > 0;
+const buildTier = (d: Difficulty): Tier => (d === 'easy' ? 1 : d === 'normal' ? 2 : 3);
+
+/* ------------------------------ Planning ------------------------------ */
+
+/** Picks the questions for one section of a new test. */
+export function planSection(section: SectionConfig, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const { questionCount } = sectionShape(section, difficulty);
+  const rng = createRng(newSeed());
+  switch (section.bank) {
+    case 'statements':
+      return planStatements(rng, questionCount, difficulty, seen);
+    case 'sets':
+      return planOneTier(rng, numericalTemplates, numericalGroups, questionCount, difficulty, seen);
+    case 'figures':
+      return planOneTier(rng, abstractTemplates, abstractGroups, questionCount, difficulty, seen);
+    case 'comprehension':
+      return planComprehension(rng, questionCount, difficulty, seen);
+    case 'quick':
+      return planQuick(rng, questionCount, difficulty);
+    case 'general':
+      return planGeneral(rng, questionCount, difficulty, seen);
+    case 'mixed-figures':
+      return planMixedFigures(rng, questionCount, difficulty);
+  }
 }
 
-function buildGroup(ref: GroupRef, category: Category): QuestionGroup | null {
-  if (ref.kind === 'static') return STATIC[category].find((g) => g.id === ref.groupId) ?? null;
-  const t = TEMPLATES[category].find((x) => x.id === ref.templateId);
+/** Passages with all their statements: preferred tier first, unseen before seen. */
+function planStatements(rng: Rng, count: number, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const tierRank = (t: Tier) => TIER_ORDER[difficulty].indexOf(t);
+  const sorted = verbalGroups
+    .map((g) => ({ g, rank: [tierRank(g.tier), seen.has(g.id) ? 1 : 0, rng.next()] }))
+    .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
+  const refs: GroupRef[] = [];
+  let total = 0;
+  for (const { g } of sorted) {
+    if (total >= count) break;
+    refs.push({ kind: 'static', groupId: g.id });
+    total += g.questions.length;
+  }
+  return refs;
+}
+
+/**
+ * Groups from the difficulty's own tier, so a Hard test never falls back to
+ * easier questions. Hand-written ones the candidate has not met come first.
+ * The rest are generated with a new seed each time, using each template once
+ * before any repeats.
+ */
+function planOneTier(rng: Rng, templates: GroupTemplate[], fixed: QuestionGroup[], count: number, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const level = buildTier(difficulty);
+  const tier = TIER_ORDER[difficulty].find((t) => templates.some((x) => x.tier === t))!;
+  const refs: GroupRef[] = [];
+  let total = 0;
+  for (const g of rng.shuffle(fixed.filter((x) => x.tier === tier && !seen.has(x.id)))) {
+    if (total >= count) break;
+    refs.push({ kind: 'static', groupId: g.id });
+    total += g.questions.length;
+  }
+  const next = bag(rng, templates.filter((x) => x.tier === tier));
+  while (total < count) {
+    const { ref, group } = templateRef(next(), level);
+    refs.push(ref);
+    total += group.questions.length;
+  }
+  return refs;
+}
+
+/**
+ * One question per short passage, as in the last test, except for a few
+ * passages that come back later in the section with a second question.
+ * Passages the candidate has not met come first, then those met longest ago.
+ */
+function planComprehension(rng: Rng, count: number, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const repeats = Math.round(count / 12);
+  const want = split(count - repeats, MIX[difficulty]);
+  const picked = TIERS.flatMap((tier, t) =>
+    comprehensionGroups
+      .filter((g) => g.tier === tier)
+      .map((g) => ({
+        g,
+        // This passage's questions, the one seen longest ago (or never) first.
+        order: g.questions.map((q, i) => ({ i, at: seenAt(seen, q.id), r: rng.next() })).sort((a, b) => a.at - b.at || a.r - b.r),
+        // The same passage may also have been used in a True / False / Cannot say test.
+        last: Math.max(seenAt(seen, g.id.replace(/^c-/, '')), ...g.questions.map((q) => seenAt(seen, q.id))),
+        r: rng.next(),
+      }))
+      .sort((a, b) => a.last - b.last || a.r - b.r)
+      .slice(0, want[t]),
+  );
+  const again = rng.sample(picked.filter((p) => p.order.length > 1), repeats);
+  const all = [...picked.map((p) => ({ g: p.g, i: p.order[0].i })), ...again.map((p) => ({ g: p.g, i: p.order[1].i }))];
+  return scatter(rng, all, (x) => x.g.id, 6).map(({ g, i }) => ({ kind: 'static', groupId: g.id, pick: [i], seed: newSeed() }));
+}
+
+/** Short chart questions, one or two per chart. Hard tests add some from the longer data sets. */
+function planQuick(rng: Rng, count: number, difficulty: Difficulty): GroupRef[] {
+  const refs: GroupRef[] = [];
+  const want = split(count, MIX[difficulty]);
+
+  if (difficulty === 'hard' || difficulty === 'extreme') {
+    const tier2 = bag(rng, numericalTemplates.filter((t) => t.tier === 2));
+    const tier3 = bag(rng, numericalTemplates.filter((t) => t.tier === 3));
+    for (let i = 0; i < Math.round(count * 0.15); i++) {
+      const tier: Tier = difficulty === 'hard' && i % 2 === 1 ? 2 : 3;
+      const { ref, group } = templateRef((tier === 2 ? tier2 : tier3)(), tier);
+      const pick = rng.sample(group.questions.map((_, j) => j), 2).sort((a, b) => a - b);
+      refs.push({ ...ref, pick });
+      want[tier - 1] -= 2;
+    }
+  }
+
+  const next = bag(rng, quickTemplates);
+  TIERS.forEach((tier, t) => {
+    let left = want[t];
+    while (left > 0) {
+      const both = left > 1 && rng.chance(0.5);
+      refs.push({ ...templateRef(next(), tier).ref, pick: both ? [0, 1] : [0] });
+      left -= both ? 2 : 1;
+    }
+  });
+  return rng.shuffle(refs);
+}
+
+/** General knowledge: unseen questions first, with neighbours from different topics where possible. */
+function planGeneral(rng: Rng, count: number, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const want = split(count, MIX[difficulty]);
+  const picked = TIERS.flatMap((tier, t) =>
+    generalGroups
+      .filter((g) => g.tier === tier)
+      .map((g) => ({ g, at: seenAt(seen, g.questions[0].id), r: rng.next() }))
+      .sort((a, b) => a.at - b.at || a.r - b.r)
+      .slice(0, want[t]),
+  );
+  return scatter(rng, picked, (x) => x.g.title ?? '', 1).map(({ g }) => ({ kind: 'static', groupId: g.id, seed: newSeed() }));
+}
+
+function planMixedFigures(rng: Rng, count: number, difficulty: Difficulty): GroupRef[] {
+  const want = split(count, MIX[difficulty]);
+  const refs = TIERS.flatMap((tier, t) => {
+    const next = bag(rng, abstractTemplates.filter((x) => x.tier === tier));
+    return Array.from({ length: want[t] }, () => templateRef(next(), tier).ref);
+  });
+  return rng.shuffle(refs);
+}
+
+/** Splits a count by shares so that the parts add up exactly. */
+function split(count: number, shares: [number, number, number]): [number, number, number] {
+  const parts = shares.map((s) => Math.floor(count * s)) as [number, number, number];
+  const order = shares.map((s, i) => ({ i, rest: count * s - parts[i] })).sort((a, b) => b.rest - a.rest);
+  for (let k = 0; parts[0] + parts[1] + parts[2] < count; k++) parts[order[k % 3].i]++;
+  return parts;
+}
+
+/** -1 for something never seen; otherwise higher means more recent. */
+const seenAt = (seen: Seen, id: string) => seen.get(id) ?? -1;
+
+/** Draws items in random order, using every one before any repeats. */
+function bag<T>(rng: Rng, items: T[]): () => T {
+  let left: T[] = [];
+  return () => {
+    if (left.length === 0) left = rng.shuffle(items);
+    return left.pop()!;
+  };
+}
+
+/** Shuffles, keeping items with the same key more than `gap` places apart where possible. */
+function scatter<T>(rng: Rng, items: T[], key: (item: T) => string, gap: number): T[] {
+  let best = items;
+  let fewest = Infinity;
+  for (let tries = 0; tries < 60 && fewest > 0; tries++) {
+    const order = rng.shuffle(items);
+    let clashes = 0;
+    order.forEach((x, i) => {
+      for (let j = Math.max(0, i - gap); j < i; j++) if (key(order[j]) === key(x)) clashes++;
+    });
+    if (clashes < fewest) [best, fewest] = [order, clashes];
+  }
+  return best;
+}
+
+/** A template reference whose seed is known to build; retries in the rare case it does not. */
+function templateRef(t: GroupTemplate, tier: Tier): { ref: Extract<GroupRef, { kind: 'template' }>; group: QuestionGroup } {
+  for (let tries = 0; tries < 8; tries++) {
+    const seed = newSeed();
+    try {
+      return { group: t.build(seed, tier), ref: { kind: 'template', templateId: t.id, seed, tier } };
+    } catch (e) {
+      console.warn(`Template ${t.id} failed for seed ${seed}`, e);
+    }
+  }
+  throw new Error(`Template ${t.id} could not build a question.`);
+}
+
+/* ------------------------------ Rebuilding ------------------------------ */
+
+function buildGroup(ref: GroupRef): QuestionGroup | null {
+  if (ref.kind === 'static') return GROUP_BY_ID.get(ref.groupId) ?? null;
+  const t = TEMPLATE_BY_ID.get(ref.templateId);
   if (!t) return null;
   try {
     return t.build(ref.seed, ref.tier);
@@ -47,80 +240,45 @@ function buildGroup(ref: GroupRef, category: Category): QuestionGroup | null {
   }
 }
 
-/**
- * Picks groups for a new test. Fixed groups the candidate has not seen come
- * first, then seen ones; templates are used once each before any repeats
- * (with a new seed, so the numbers still differ).
- */
-export function planTest(category: Category, difficulty: Difficulty, seenGroupIds: ReadonlySet<string>): GroupRef[] {
-  const { questionCount } = testShape(assessmentById(category), difficulty);
-  const rng = createRng(newSeed());
-  const tierRank = (t: Tier) => TIER_ORDER[difficulty].indexOf(t);
-  const level = buildTier(difficulty);
-
-  const refs: GroupRef[] = [];
-  let total = 0;
-
-  // Fixed groups (verbal passages): preferred tier first, unseen before seen.
-  const statics = STATIC[category]
-    .map((g) => ({ g, rank: [tierRank(g.tier), seenGroupIds.has(g.id) ? 1 : 0, rng.next()] }))
-    .sort((a, b) => a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || a.rank[2] - b.rank[2]);
-  const templates = TEMPLATES[category];
-
-  if (templates.length === 0) {
-    for (const { g } of statics) {
-      if (total >= questionCount) break;
-      refs.push({ kind: 'static', groupId: g.id });
-      total += g.questions.length;
-    }
-    return refs;
-  }
-
-  // Generated groups: keep drawing from the difficulty's own tier, with a new
-  // seed each time, so a Hard test never falls back to easier questions.
-  const tier = TIER_ORDER[difficulty].find((t) => templates.some((x) => x.tier === t))!;
-  const pool = templates.filter((x) => x.tier === tier);
-  let bag: GroupTemplate[] = [];
-  let guard = 0;
-  while (total < questionCount && guard++ < 200) {
-    if (bag.length === 0) bag = rng.shuffle(pool);
-    const t = bag.pop()!;
-    const ref = templateRef(t, level);
-    const built = t.build(ref.seed, level);
-    refs.push(ref);
-    total += built.questions.length;
-  }
-  return refs;
+/** Puts the options in a new order and gives them fresh letters. */
+function shuffleOptions(q: Question, seed: number): Question {
+  const order = createRng(seed).shuffle(q.options);
+  const letter = new Map(order.map((o, i) => [o.id, LETTERS[i]]));
+  return {
+    ...q,
+    options: order.map((o) => ({ ...o, id: letter.get(o.id)! })),
+    answer: letter.get(q.answer)!,
+    wrongAnswerNotes: q.wrongAnswerNotes && Object.fromEntries(Object.entries(q.wrongAnswerNotes).map(([id, note]) => [letter.get(id), note])),
+  };
 }
 
-/** A template reference whose seed is known to build; retries in the rare case it does not. */
-function templateRef(t: GroupTemplate, level: Tier): Extract<GroupRef, { kind: 'template' }> {
-  for (let tries = 0; tries < 8; tries++) {
-    const seed = newSeed();
-    try {
-      t.build(seed, level);
-      return { kind: 'template', templateId: t.id, seed, tier: level };
-    } catch (e) {
-      console.warn(`Template ${t.id} failed for seed ${seed}`, e);
-    }
-  }
-  throw new Error(`Template ${t.id} could not build a question.`);
-}
-
-/** Rebuilds the questions of an attempt from its saved group references. */
-export function resolveItems(attempt: Pick<Attempt, 'assessmentId' | 'difficulty' | 'groupRefs'>): TestItem[] {
-  const { questionCount } = testShape(assessmentById(attempt.assessmentId), attempt.difficulty);
+/** Rebuilds the questions of a section from its saved group references. */
+export function resolveItems(section: SectionConfig, difficulty: Difficulty, refs: GroupRef[]): TestItem[] {
+  const { questionCount } = sectionShape(section, difficulty);
   const items: TestItem[] = [];
-  for (const ref of attempt.groupRefs) {
-    const group = buildGroup(ref, attempt.assessmentId);
+  for (const ref of refs) {
+    const group = buildGroup(ref);
     if (!group) continue;
-    for (const question of group.questions) {
+    const questions = ref.pick ? ref.pick.flatMap((i) => group.questions[i] ?? []) : group.questions;
+    for (const q of questions) {
       if (items.length >= questionCount) break;
+      const question = ref.kind === 'static' && ref.seed !== undefined ? shuffleOptions(q, ref.seed) : q;
       items.push({ number: items.length + 1, question, group });
     }
   }
   return items;
 }
+
+/** Ids to remember as seen: the whole passage for statements, single questions otherwise. */
+export const seenIds = (refs: GroupRef[]) =>
+  refs.flatMap((r) => {
+    if (r.kind !== 'static') return [];
+    if (!r.pick && r.seed === undefined) return [r.groupId];
+    const group = GROUP_BY_ID.get(r.groupId);
+    return (r.pick ?? [0]).flatMap((i) => group?.questions[i]?.id ?? []);
+  });
+
+/* ------------------------------ Marking ------------------------------ */
 
 export interface ScoreSummary {
   total: number;
@@ -134,25 +292,27 @@ export interface ScoreSummary {
 /** One mark per correct answer; nothing deducted for wrong or blank answers. */
 export function score(items: TestItem[], answers: Record<string, string>): ScoreSummary {
   const statusById: Record<string, QuestionStatus> = {};
-  let correct = 0;
-  let incorrect = 0;
-  let unanswered = 0;
   for (const { question } of items) {
     const given = answers[question.id];
-    if (given === undefined) {
-      unanswered++;
-      statusById[question.id] = 'unanswered';
-    } else if (given === question.answer) {
-      correct++;
-      statusById[question.id] = 'correct';
-    } else {
-      incorrect++;
-      statusById[question.id] = 'incorrect';
-    }
+    statusById[question.id] = given === undefined ? 'unanswered' : given === question.answer ? 'correct' : 'incorrect';
   }
-  const total = items.length;
-  return { total, correct, incorrect, unanswered, percentage: total === 0 ? 0 : (correct / total) * 100, statusById };
+  return summarise(statusById, items.map((i) => statusById[i.question.id]));
 }
 
-/** Ids of fixed groups used by an attempt, for the "seen" list. */
-export const staticGroupIds = (refs: GroupRef[]) => refs.flatMap((r) => (r.kind === 'static' ? [r.groupId] : []));
+/** Adds up the sections of a mock test. */
+export function addScores(parts: ScoreSummary[]): ScoreSummary {
+  return summarise(Object.assign({}, ...parts.map((p) => p.statusById)), parts.flatMap((p) => Object.values(p.statusById)));
+}
+
+function summarise(statusById: Record<string, QuestionStatus>, all: QuestionStatus[]): ScoreSummary {
+  const count = (s: QuestionStatus) => all.filter((x) => x === s).length;
+  const correct = count('correct');
+  return {
+    total: all.length,
+    correct,
+    incorrect: count('incorrect'),
+    unanswered: count('unanswered'),
+    percentage: all.length === 0 ? 0 : (correct / all.length) * 100,
+    statusById,
+  };
+}

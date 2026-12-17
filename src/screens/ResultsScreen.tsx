@@ -1,49 +1,77 @@
 import { Printer, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { assessmentById, difficultyById } from '../data/assessments';
+import { useEffect, useMemo, useState } from 'react';
+import { LEVEL_LABEL, testById, trackById } from '../data/assessments';
 import { SiteFooter, TopBar } from '../components/Brand';
 import { ExhibitList } from '../components/exhibits/ExhibitView';
-import { score } from '../lib/engine';
+import { addScores, score, type ScoreSummary } from '../lib/engine';
 import { duration, num } from '../lib/format';
-import type { Attempt, QuestionStatus, TestItem } from '../types';
+import type { Attempt, QuestionStatus, SectionConfig, TestItem } from '../types';
 import { ReviewItem } from './ReviewItem';
 
 type Filter = 'all' | QuestionStatus;
 
 interface Props {
   attempt: Attempt;
-  items: TestItem[];
+  /** The questions of each section, in order. */
+  sections: TestItem[][];
   onRetake: () => void;
   onChooseAnother: () => void;
   onHome: () => void;
 }
 
-export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHome }: Props) {
-  const s = useMemo(() => score(items, attempt.answers), [items, attempt.answers]);
+/** One section with its marks and timing. */
+interface Part {
+  config: SectionConfig;
+  items: TestItem[];
+  answers: Record<string, string>;
+  score: ScoreSummary;
+  allowed: number;
+  used: number;
+  ranOut: boolean;
+}
+
+export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, onHome }: Props) {
+  const test = testById(attempt.testId);
+  const parts = useMemo<Part[]>(
+    () =>
+      sections.map((items, i) => {
+        const a = attempt.sections[i];
+        const allowed = a.endsAt - a.startedAt;
+        return {
+          config: test.sections[i],
+          items,
+          answers: a.answers,
+          score: score(items, a.answers),
+          allowed,
+          used: Math.min(allowed, (a.submittedAt ?? a.endsAt) - a.startedAt),
+          ranOut: a.autoSubmitted ?? false,
+        };
+      }),
+    [sections, attempt, test],
+  );
+  const mock = parts.length > 1;
+  const s = useMemo(() => addScores(parts.map((p) => p.score)), [parts]);
+  const used = parts.reduce((n, p) => n + p.used, 0);
+  const left = parts.reduce((n, p) => n + p.allowed, 0) - used;
+
   const [filter, setFilter] = useState<Filter>('all');
-  const a = assessmentById(attempt.assessmentId);
-  const allowed = attempt.endsAt - attempt.startedAt;
-  const used = Math.min(allowed, (attempt.submittedAt ?? attempt.endsAt) - attempt.startedAt);
-  const left = allowed - used;
+  const [tab, setTab] = useState(0);
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    const done = () => setPrinting(false);
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
 
   const print = () => {
     setFilter('all');
+    setPrinting(true);
     // Let React render every question before the print dialog opens.
     window.setTimeout(() => window.print(), 50);
   };
 
-  // Group consecutive items that share a passage or data set, so each is shown once.
-  const sections = useMemo(() => {
-    const out: { groupId: string; items: TestItem[] }[] = [];
-    for (const it of items) {
-      const last = out[out.length - 1];
-      if (last && last.groupId === it.group.id) last.items.push(it);
-      else out.push({ groupId: it.group.id, items: [it] });
-    }
-    return out;
-  }, [items]);
-
-  const counts: Record<Filter, number> = { all: s.total, correct: s.correct, incorrect: s.incorrect, unanswered: s.unanswered };
+  const counted = parts[tab].score;
+  const counts: Record<Filter, number> = { all: counted.total, correct: counted.correct, incorrect: counted.incorrect, unanswered: counted.unanswered };
   const filters: [Filter, string][] = [
     ['all', 'All'],
     ['incorrect', 'Incorrect'],
@@ -57,6 +85,10 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
     ['unanswered', s.unanswered, 'Unanswered', 'bg-[#c9ccd1]'],
   ];
 
+  const level = `${LEVEL_LABEL[attempt.difficulty]} difficulty`;
+  const taken =
+    test.track === 'dragnet' ? `${test.title} assessment, ${level}` : mock ? `${trackById('mock').title}: ${test.title}, ${level}` : `${test.title}, last test format, ${level}`;
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <TopBar onHome={onHome} />
@@ -68,9 +100,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
               <h1 id="result-heading" className="text-[28px] font-semibold leading-tight tracking-[-0.01em]">
                 {attempt.candidate}
               </h1>
-              <p className="mt-1 text-[16px] text-ink-soft">
-                {a.title} assessment, {difficultyById(attempt.difficulty).label} difficulty
-              </p>
+              <p className="mt-1 text-[16px] text-ink-soft">{taken}</p>
 
               <div className="mt-8 flex items-end gap-10">
                 <div>
@@ -99,7 +129,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
                   ))}
                 </ul>
               </div>
-              {attempt.autoSubmitted && <p className="mt-6 text-[14px] font-medium text-warn">Time ran out, so your test was submitted automatically.</p>}
+              {!mock && parts[0].ranOut && <p className="mt-6 text-[14px] font-medium text-warn">Time ran out, so your test was submitted automatically.</p>}
             </div>
 
             <dl className="border-t border-line bg-[#fafafa] p-5 text-[15px] sm:p-8 lg:border-l lg:border-t-0">
@@ -109,7 +139,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
                 ['Incorrect answers', String(s.incorrect)],
                 ['Unanswered', String(s.unanswered)],
                 ['Time used', duration(used)],
-                ['Time remaining', left > 0 ? duration(left) : 'None'],
+                ['Time remaining', left >= 1000 ? duration(left) : 'None'],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between border-b border-line py-2.5 first:pt-0 last:border-0">
                   <dt className="text-muted">{k}</dt>
@@ -118,6 +148,8 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
               ))}
             </dl>
           </div>
+
+          {mock && <SectionTable parts={parts} />}
 
           <div className="no-print flex flex-wrap gap-3 border-t border-line px-4 sm:px-8 py-5">
             <a href="#review" className="btn btn-primary">
@@ -129,7 +161,7 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
             <button type="button" className="btn btn-secondary" onClick={onChooseAnother}>
               Choose another assessment
             </button>
-            <button type="button" className="btn btn-ghost ml-auto" onClick={print}>
+            <button type="button" className="btn btn-ghost sm:ml-auto" onClick={print}>
               <Printer className="size-4" aria-hidden /> Print or save as PDF
             </button>
           </div>
@@ -146,15 +178,14 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
               <h2 id="review-heading" className="text-[24px] font-semibold tracking-[-0.01em]">
                 Answer review
               </h2>
-              <p className="mt-1 text-[15px] text-ink-soft">Every question with the correct answer and a worked explanation.</p>
+              <p className="mt-1 text-[15px] text-ink-soft">Every question with the correct answer and an explanation.</p>
             </div>
-            <div className="no-print grid grid-cols-2 gap-1 rounded-[8px] border border-line bg-paper p-1 min-[480px]:flex" role="tablist" aria-label="Filter questions">
+            <div className="no-print grid grid-cols-2 gap-1 rounded-[8px] border border-line bg-paper p-1 min-[480px]:flex" role="group" aria-label="Filter questions">
               {filters.map(([f, label]) => (
                 <button
                   key={f}
                   type="button"
-                  role="tab"
-                  aria-selected={filter === f}
+                  aria-pressed={filter === f}
                   onClick={() => setFilter(f)}
                   className={`tabular rounded-[6px] px-3 py-1.5 text-[14px] font-medium whitespace-nowrap transition-colors ${filter === f ? 'bg-ink text-white' : 'text-ink-soft hover:bg-hover'}`}
                 >
@@ -164,51 +195,142 @@ export function ResultsScreen({ attempt, items, onRetake, onChooseAnother, onHom
             </div>
           </div>
 
-          <div className="mt-6 space-y-10">
-            {sections.map((sec) => {
-              const visible = sec.items.filter((it) => filter === 'all' || s.statusById[it.question.id] === filter);
-              if (visible.length === 0) return null;
-              const g = sec.items[0].group;
-              return (
-                <div key={sec.groupId} className="space-y-4">
-                  {g.passage && (
-                    <div className="panel print-break px-7 py-6">
-                      <p className="text-[13px] font-semibold text-muted">
-                        Passage for questions {sec.items[0].number}–{sec.items[sec.items.length - 1].number}
-                      </p>
-                      <h3 className="mt-1 text-[18px] font-semibold">{g.title}</h3>
-                      <div className="passage mt-3 max-w-[72ch] font-serif text-[16.5px] leading-[1.7]">
-                        {g.passage.map((p, i) => (
-                          <p key={i}>{p}</p>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {g.exhibits && g.exhibits.length > 0 && (
-                    <div className="panel print-break px-7 py-6">
-                      <p className="mb-4 text-[13px] font-semibold text-muted">
-                        Data for questions {sec.items[0].number}–{sec.items[sec.items.length - 1].number}
-                      </p>
-                      <div className="max-w-[640px]">
-                        <ExhibitList exhibits={g.exhibits} />
-                      </div>
-                    </div>
-                  )}
-                  {visible.map((it) => (
-                    <ReviewItem key={it.question.id} number={it.number} question={it.question} given={attempt.answers[it.question.id]} status={s.statusById[it.question.id]} />
-                  ))}
-                </div>
-              );
-            })}
-            {counts[filter] === 0 && (
-              <p className="panel px-6 py-10 text-center text-[15px] text-ink-soft">
-                {filter === 'incorrect' ? 'No incorrect answers.' : filter === 'unanswered' ? 'You answered every question.' : 'No correct answers this time. Work through the solutions above, then try again.'}
-              </p>
-            )}
-          </div>
+          {mock && (
+            <div className="no-print mt-6 flex gap-6 overflow-x-auto border-b border-line" role="group" aria-label="Sections">
+              {parts.map((p, i) => (
+                <button
+                  key={p.config.title}
+                  type="button"
+                  aria-pressed={tab === i}
+                  onClick={() => setTab(i)}
+                  className={`tabular -mb-px border-b-2 pb-2.5 text-[15px] font-semibold whitespace-nowrap transition-colors ${tab === i ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`}
+                >
+                  {p.config.title}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {parts.map((p, i) =>
+            printing || tab === i ? (
+              <div key={p.config.title}>
+                {mock && printing && <h3 className="mt-8 text-[20px] font-semibold">{p.config.title}</h3>}
+                <SectionReview part={p} filter={filter} />
+              </div>
+            ) : null,
+          )}
         </section>
       </main>
       <SiteFooter />
+    </div>
+  );
+}
+
+/** Marks and pace for each section of a mock test. */
+function SectionTable({ parts }: { parts: Part[] }) {
+  const cell = 'border-b border-line px-2 py-3 text-right sm:px-3';
+  return (
+    <div className="border-t border-line px-3 py-5 sm:px-5">
+      <table className="tabular w-full border-collapse text-[14px] sm:text-[15px]">
+        <caption className="sr-only">Score and time for each section</caption>
+        <thead>
+          <tr>
+            {['Section', 'Score', 'Percentage', 'Time used', 'Per question'].map((h, i) => (
+              <th key={h} scope="col" className={`border-b-2 border-ink px-2 py-2 font-semibold sm:px-3 ${i === 0 ? 'text-left' : 'text-right'} ${i === 2 || i === 4 ? 'hidden sm:table-cell' : ''}`}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {parts.map((p) => (
+            <tr key={p.config.title} className="align-top">
+              <th scope="row" className="border-b border-line px-2 py-3 text-left font-medium sm:px-3">
+                {p.config.title}
+                {p.ranOut && <span className="block text-[13px] font-medium text-warn">Time ran out</span>}
+              </th>
+              <td className={`${cell} font-semibold`}>
+                {p.score.correct}/{p.score.total}
+              </td>
+              <td className={`${cell} hidden sm:table-cell`}>{num(p.score.percentage, 1)}%</td>
+              <td className={cell}>
+                {duration(p.used)}
+                <span className="block text-[13px] text-muted">of {duration(p.allowed)}</span>
+              </td>
+              <td className={`${cell} hidden sm:table-cell`}>{duration(p.used / p.score.total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function SectionReview({ part, filter }: { part: Part; filter: Filter }) {
+  const { items, answers, score: s } = part;
+
+  // Group consecutive items that share a passage or data set, so each is shown once.
+  const runs = useMemo(() => {
+    const out: TestItem[][] = [];
+    for (const it of items) {
+      const last = out[out.length - 1];
+      if (last && last[0].group.id === it.group.id) last.push(it);
+      else out.push([it]);
+    }
+    return out;
+  }, [items]);
+
+  const visible = (it: TestItem) => filter === 'all' || s.statusById[it.question.id] === filter;
+  if (!items.some(visible)) {
+    return (
+      <p className="panel mt-6 px-6 py-10 text-center text-[15px] text-ink-soft">
+        {filter === 'incorrect' ? 'No incorrect answers.' : filter === 'unanswered' ? 'You answered every question.' : 'No correct answers this time. Work through the explanations, then try again.'}
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-6 space-y-10">
+      {runs.map((run) => {
+        const shown = run.filter(visible);
+        if (shown.length === 0) return null;
+        const g = run[0].group;
+        const [from, to] = [run[0].number, run[run.length - 1].number];
+        const numbers = from === to ? `question ${from}` : `questions ${from}–${to}`;
+        return (
+          <div key={from} className="space-y-4">
+            {g.passage && (
+              <div className="panel print-break px-5 py-6 sm:px-7">
+                <p className="text-[13px] font-semibold text-muted">Passage for {numbers}</p>
+                <h3 className="mt-1 text-[18px] font-semibold">{g.title}</h3>
+                <div className="passage mt-3 max-w-[72ch] font-serif text-[16.5px] leading-[1.7]">
+                  {g.passage.map((p, i) => (
+                    <p key={i}>{p}</p>
+                  ))}
+                </div>
+              </div>
+            )}
+            {g.exhibits && g.exhibits.length > 0 && (
+              <div className="panel print-break px-5 py-6 sm:px-7">
+                <p className="mb-4 text-[13px] font-semibold text-muted">Data for {numbers}</p>
+                <div className="max-w-[640px]">
+                  <ExhibitList exhibits={g.exhibits} />
+                </div>
+              </div>
+            )}
+            {shown.map((it) => (
+              <ReviewItem
+                key={it.question.id}
+                number={it.number}
+                topic={it.question.category === 'general' ? g.title : undefined}
+                question={it.question}
+                given={answers[it.question.id]}
+                status={s.statusById[it.question.id]}
+              />
+            ))}
+          </div>
+        );
+      })}
     </div>
   );
 }

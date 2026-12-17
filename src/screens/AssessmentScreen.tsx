@@ -1,59 +1,74 @@
 import { Calculator as CalculatorIcon, ChevronLeft, ChevronRight, Flag, LayoutGrid, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { assessmentById, difficultyById } from '../data/assessments';
+import { LEVEL_LABEL, testById } from '../data/assessments';
 import { Brand, LogoMark } from '../components/Brand';
 import { Calculator } from '../components/Calculator';
 import { Dialog } from '../components/Dialog';
 import { ExhibitList } from '../components/exhibits/ExhibitView';
 import { FigureView } from '../components/figures/FigureView';
 import { OptionList } from '../components/OptionList';
-import { QuestionPalette } from '../components/QuestionPalette';
+import { PaletteKey, QuestionPalette } from '../components/QuestionPalette';
 import { useNow } from '../hooks/useNow';
 import { useIsNarrow } from '../hooks/useIsNarrow';
 import { clock } from '../lib/format';
-import type { Attempt, TestItem } from '../types';
+import type { Attempt, Figure, TestItem } from '../types';
 
 interface Props {
   attempt: Attempt;
+  /** The questions of the section being answered. */
   items: TestItem[];
   onAnswer: (questionId: string, optionId: string) => void;
   onToggleFlag: (questionId: string) => void;
   onGo: (index: number) => void;
-  onSubmit: (auto: boolean) => void;
+  /** Ends this section: the next one opens, or the test is submitted. */
+  onFinish: (auto: boolean) => void;
 }
 
 const FIVE_MIN = 5 * 60_000;
 const ONE_MIN = 60_000;
 
-export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo, onSubmit }: Props) {
+/**
+ * One timed section. Dragnet-style tests keep the question numbers in a
+ * sidebar. The last-test format and the mocks put them along the bottom in red
+ * and green, as the test invitation describes.
+ */
+export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo, onFinish }: Props) {
   const now = useNow(250);
-  const remaining = Math.max(0, attempt.endsAt - now);
-  const total = attempt.endsAt - attempt.startedAt;
+  const test = testById(attempt.testId);
+  const section = attempt.sections[attempt.current];
+  const { category, title } = test.sections[attempt.current];
+  const nextTitle = test.sections[attempt.current + 1]?.title;
+  const alongBottom = test.track !== 'dragnet';
+
+  const remaining = Math.max(0, section.endsAt - now);
+  const share = `${(remaining / (section.endsAt - section.startedAt)) * 100}%`;
   const [confirming, setConfirming] = useState(false);
-  const submitted = useRef(false);
+  const finished = useRef(false);
   const narrow = useIsNarrow();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
 
-  const index = Math.min(attempt.currentIndex, items.length - 1);
+  const index = Math.min(section.currentIndex, items.length - 1);
   const item = items[index];
-  const flagged = new Set(attempt.flagged);
-  const answered = items.filter((i) => attempt.answers[i.question.id] !== undefined).length;
-  const assessment = assessmentById(attempt.assessmentId);
+  const q = item.question;
+  const flagged = new Set(section.flagged);
+  const isFlagged = flagged.has(q.id);
+  const answered = items.filter((i) => section.answers[i.question.id] !== undefined).length;
+  const unanswered = items.length - answered;
 
-  const submit = useCallback(
+  const finish = useCallback(
     (auto: boolean) => {
-      if (submitted.current) return;
-      submitted.current = true;
-      onSubmit(auto);
+      if (finished.current) return;
+      finished.current = true;
+      onFinish(auto);
     },
-    [onSubmit],
+    [onFinish],
   );
 
-  // Auto-submit the moment time runs out.
+  // End the section the moment time runs out.
   useEffect(() => {
-    if (remaining <= 0) submit(true);
-  }, [remaining, submit]);
+    if (remaining <= 0) finish(true);
+  }, [remaining, finish]);
 
   // Warn before leaving the page mid-test.
   useEffect(() => {
@@ -67,7 +82,7 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
   // Keyboard shortcuts: 1-5 answer, arrows move, M marks for review.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (confirming || e.altKey || e.ctrlKey || e.metaKey) return;
+      if (confirming || paletteOpen || e.altKey || e.ctrlKey || e.metaKey) return;
       const t = e.target as HTMLElement;
       if (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'radio')) return;
       const isRadio = t.tagName === 'INPUT';
@@ -78,22 +93,22 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
         e.preventDefault();
         onGo(index - 1);
       } else if (e.key.toLowerCase() === 'm') {
-        onToggleFlag(item.question.id);
+        onToggleFlag(q.id);
       } else if (/^[1-9]$/.test(e.key)) {
-        const opt = item.question.options[Number(e.key) - 1];
-        if (opt) onAnswer(item.question.id, opt.id);
+        const opt = q.options[Number(e.key) - 1];
+        if (opt) onAnswer(q.id, opt.id);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [confirming, index, items.length, item, onAnswer, onGo, onToggleFlag]);
+  }, [confirming, paletteOpen, index, items.length, q, onAnswer, onGo, onToggleFlag]);
 
   // Move focus to the question when it changes, for keyboard and screen-reader users.
   const questionHeading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
-  const lastGroup = useRef(items[index]?.group.id);
+  const lastGroup = useRef(item.group.id);
   useEffect(() => {
-    const group = items[index]?.group.id;
+    const group = items[index].group.id;
     const sameGroup = lastGroup.current === group;
     lastGroup.current = group;
     if (firstRender.current) {
@@ -102,43 +117,51 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
     }
     if (narrow) {
       // Phones: a new passage or data set starts from the top; the next
-      // statement on the same passage jumps straight to the question.
-      if (sameGroup && attempt.assessmentId === 'verbal') questionHeading.current?.scrollIntoView({ block: 'start' });
+      // question on the same passage jumps straight to the question.
+      if (sameGroup && category === 'verbal') questionHeading.current?.scrollIntoView({ block: 'start' });
       else window.scrollTo({ top: 0 });
     }
     questionHeading.current?.focus({ preventScroll: true });
   }, [index]);
 
   const urgency = remaining <= ONE_MIN ? 'critical' : remaining <= FIVE_MIN ? 'warning' : 'normal';
-  const q = item.question;
-  const isFlagged = flagged.has(q.id);
-  const category = attempt.assessmentId;
-  const unanswered = items.length - answered;
+  const finishLabel = nextTitle ? 'Finish section' : alongBottom ? 'Submit test' : 'Finish and submit';
+  const level = LEVEL_LABEL[attempt.difficulty];
+  const place = test.sections.length > 1 ? `Section ${attempt.current + 1} of ${test.sections.length}` : null;
 
-  const nav = (
-    <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5">
-      <button type="button" className="btn btn-secondary" onClick={() => onGo(index - 1)} disabled={index === 0}>
-        <ChevronLeft className="size-4" aria-hidden /> Previous
-      </button>
-      <button
-        type="button"
-        onClick={() => onToggleFlag(q.id)}
-        aria-pressed={isFlagged}
-        className={`btn ${isFlagged ? 'border-review bg-review-soft text-review' : 'btn-ghost text-ink-soft'}`}
-      >
-        <Flag className="size-4" fill={isFlagged ? 'currentColor' : 'none'} aria-hidden />
-        {isFlagged ? 'Marked for review' : 'Mark for review'}
-      </button>
-      {index < items.length - 1 ? (
-        <button type="button" className="btn btn-primary" onClick={() => onGo(index + 1)}>
-          Next <ChevronRight className="size-4" aria-hidden />
-        </button>
-      ) : (
-        <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)}>
-          Finish and submit
-        </button>
-      )}
+  /* ------------------------------ Shared pieces ------------------------------ */
+
+  const timeBox = (
+    <div
+      className={`tabular shrink-0 text-right leading-tight transition-colors ${narrow ? 'rounded-[6px] px-2.5 py-1' : 'min-w-[132px] rounded-[8px] px-3 py-1.5'} ${
+        urgency === 'critical' ? 'bg-wrong text-white' : urgency === 'warning' ? 'bg-review-soft text-warn' : 'text-ink'
+      }`}
+    >
+      <span className={`block ${narrow ? 'text-[10.5px]' : 'text-[12px]'} ${urgency === 'normal' ? 'text-muted' : ''}`}>Time left</span>
+      <span className={`block font-semibold ${narrow ? 'text-[21px] leading-none' : 'text-[26px] tracking-[-0.01em]'}`} aria-hidden>
+        {clock(remaining)}
+      </span>
     </div>
+  );
+
+  const timeBar = (
+    <>
+      <div className="h-[3px] w-full bg-line" aria-hidden>
+        <div
+          className={`h-full transition-[width] duration-300 ease-linear ${urgency === 'critical' ? 'bg-wrong' : urgency === 'warning' ? 'bg-warn' : 'bg-ink'}`}
+          style={{ width: share }}
+        />
+      </div>
+      <TimeAnnouncer remaining={remaining} />
+    </>
+  );
+
+  const previous = attempt.sections[attempt.current - 1];
+  const previousTitle = test.sections[attempt.current - 1]?.title;
+  const notice = previous && answered === 0 && index === 0 && (
+    <p role="status" className="shrink-0 bg-ink px-4 py-2.5 text-center text-[14px] text-white">
+      {previous.autoSubmitted ? `Time ran out for ${previousTitle}, so ${title} has opened.` : `${previousTitle} is finished. This is ${title}.`}
+    </p>
   );
 
   const questionHeader = (
@@ -150,18 +173,74 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
     </div>
   );
 
+  const passage = (
+    <>
+      <h2 className={`${narrow ? 'text-[12px]' : 'text-[13px]'} font-semibold text-muted`}>Passage</h2>
+      <h3 className={narrow ? 'mt-0.5 text-[17px] font-semibold' : 'mt-1 text-[20px] font-semibold'}>{item.group.title}</h3>
+      <div className={`passage font-serif text-ink ${narrow ? 'mt-3 text-[16px] leading-[1.65]' : 'mt-4 max-w-[64ch] text-[17.5px] leading-[1.7]'}`}>
+        {item.group.passage?.map((p, i) => <p key={i}>{p}</p>)}
+      </div>
+    </>
+  );
+
+  const prompt = q.statement ? (
+    <>
+      <p className={`font-serif leading-snug text-ink ${narrow ? 'mt-3 text-[19px]' : 'mt-4 text-[21px]'}`}>{q.prompt}</p>
+      <p className={`text-muted ${narrow ? 'mt-2 text-[13px]' : 'mt-3 text-[14px]'}`}>Using only the passage, is this statement true, false, or is there not enough information to say?</p>
+    </>
+  ) : (
+    <p className={`leading-relaxed text-ink ${narrow ? 'mt-3 text-[17px] font-medium' : `mt-4 ${category === 'general' ? 'text-[21px] font-semibold leading-snug' : 'text-[18px]'}`}`}>{q.prompt}</p>
+  );
+
+  const options = <OptionList name={q.id} options={q.options} selected={section.answers[q.id]} onSelect={(id) => onAnswer(q.id, id)} plain={q.statement} />;
+
+  const last = index === items.length - 1;
+  const previousButton = (
+    <button type="button" className="btn btn-secondary" onClick={() => onGo(index - 1)} disabled={index === 0}>
+      <ChevronLeft className="size-4" aria-hidden /> Previous
+    </button>
+  );
+  const markButton = (
+    <button
+      type="button"
+      onClick={() => onToggleFlag(q.id)}
+      aria-pressed={isFlagged}
+      className={`btn ${isFlagged ? 'border-review bg-review-soft text-review' : 'btn-ghost text-ink-soft'}`}
+    >
+      <Flag className="size-4" fill={isFlagged ? 'currentColor' : 'none'} aria-hidden />
+      {isFlagged ? 'Marked for review' : 'Mark for review'}
+    </button>
+  );
+  const nextButton = last ? (
+    <button type="button" className="btn btn-primary" onClick={() => setConfirming(true)}>
+      {finishLabel}
+    </button>
+  ) : (
+    <button type="button" className="btn btn-primary" onClick={() => onGo(index + 1)}>
+      Next <ChevronRight className="size-4" aria-hidden />
+    </button>
+  );
+  // With the numbers along the bottom, these buttons sit in the same bar, so they never scroll out of view.
+  const nav = !alongBottom && (
+    <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-5 short:mt-6">
+      {previousButton}
+      {markButton}
+      {nextButton}
+    </div>
+  );
+
   const confirmDialog = (
     <Dialog
       open={confirming}
-      title="Are you sure you want to submit your assessment?"
+      title={nextTitle ? `Finish ${title}?` : 'Are you sure you want to submit your assessment?'}
       onClose={() => setConfirming(false)}
       actions={
         <>
           <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)} autoFocus>
-            Continue assessment
+            {nextTitle ? 'Keep working' : 'Continue assessment'}
           </button>
-          <button type="button" className="btn btn-primary" onClick={() => submit(false)}>
-            Submit assessment
+          <button type="button" className="btn btn-primary" onClick={() => finish(false)}>
+            {nextTitle ? 'Finish section' : 'Submit assessment'}
           </button>
         </>
       }
@@ -179,67 +258,40 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
           {flagged.size} {flagged.size === 1 ? 'question is' : 'questions are'} still marked for review.
         </p>
       )}
-      <p className="mt-2">You still have {clock(remaining)} left. Once you submit, you cannot change your answers.</p>
+      {nextTitle ? (
+        <p className="mt-2">
+          {nextTitle} starts straight away with its own timer. You cannot come back to this section, and the {clock(remaining)} you have left is not carried over.
+        </p>
+      ) : (
+        <p className="mt-2">You still have {clock(remaining)} left. Once you submit, you cannot change your answers.</p>
+      )}
     </Dialog>
-  );
-
-  const sequence = (cols: string) => (
-    <div className={`grid ${cols}`}>
-      {q.sequence?.map((f, i) => (
-        <div key={i} className="aspect-square rounded-[6px] border-2 border-ink bg-paper p-1">
-          {f ? (
-            <FigureView figure={f} label={`Figure ${i + 1} of the sequence`} />
-          ) : (
-            <div className="flex h-full items-center justify-center bg-[repeating-linear-gradient(135deg,#f3f4f5_0_6px,#fff_6px_12px)] text-[32px] font-semibold text-ink" aria-label="Missing figure">
-              ?
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
   );
 
   /* ------------------------------ Phone layout ------------------------------ */
   if (narrow) {
+    const showCalc = category === 'numerical' && calcOpen;
     return (
       <div className="flex min-h-[100dvh] flex-col bg-canvas">
         <header className="sticky top-0 z-20 border-b border-line bg-paper">
           <div className="flex items-center gap-3 px-4 py-2.5">
             <LogoMark className="size-7 shrink-0 text-ink" />
             <div className="min-w-0 flex-1 leading-tight">
-              <p className="truncate text-[14px] font-semibold">{assessment.title}</p>
+              <p className="truncate text-[14px] font-semibold">{title}</p>
               <p className="tabular truncate text-[12px] text-muted">
-                {difficultyById(attempt.difficulty).label}, {answered} of {items.length} answered
+                {place ?? level}, {answered} of {items.length} answered
               </p>
             </div>
-            <div
-              className={`tabular shrink-0 rounded-[6px] px-2.5 py-1 text-right leading-none transition-colors ${
-                urgency === 'critical' ? 'bg-wrong text-white' : urgency === 'warning' ? 'bg-review-soft text-warn' : 'text-ink'
-              }`}
-            >
-              <span className={`block text-[10.5px] ${urgency === 'normal' ? 'text-muted' : ''}`}>Time left</span>
-              <span className="mt-0.5 block text-[21px] font-semibold" aria-hidden>
-                {clock(remaining)}
-              </span>
-            </div>
+            {timeBox}
           </div>
-          <div className="h-[3px] w-full bg-line" aria-hidden>
-            <div
-              className={`h-full transition-[width] duration-300 ease-linear ${urgency === 'critical' ? 'bg-wrong' : urgency === 'warning' ? 'bg-warn' : 'bg-ink'}`}
-              style={{ width: `${(remaining / total) * 100}%` }}
-            />
-          </div>
-          <TimeAnnouncer remaining={remaining} />
+          {timeBar}
         </header>
+        {notice}
 
-        <main className={`mx-auto w-full max-w-[720px] flex-1 px-4 pt-4 ${calcOpen && category === 'numerical' ? 'pb-[420px]' : 'pb-28'}`}>
+        <main className={`mx-auto w-full max-w-[720px] flex-1 px-4 pt-4 ${showCalc ? 'pb-[440px]' : alongBottom ? 'pb-36' : 'pb-28'}`}>
           {category === 'verbal' && (
             <section aria-label="Passage" className="rounded-[8px] border border-line bg-paper px-4 py-4">
-              <h2 className="text-[12px] font-semibold text-muted">Passage</h2>
-              <h3 className="mt-0.5 text-[17px] font-semibold">{item.group.title}</h3>
-              <div className="passage mt-3 font-serif text-[16px] leading-[1.65] text-ink">
-                {item.group.passage?.map((p, i) => <p key={i}>{p}</p>)}
-              </div>
+              {passage}
             </section>
           )}
           {category === 'numerical' && (
@@ -248,20 +300,13 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
             </section>
           )}
 
-          <section aria-label="Question" className="mt-5">
+          <section aria-label="Question" className={category === 'general' || category === 'abstract' ? 'mt-1' : 'mt-5'}>
             {questionHeader}
-            {category === 'verbal' ? (
-              <>
-                <p className="mt-3 font-serif text-[19px] leading-snug text-ink">{q.prompt}</p>
-                <p className="mt-2 text-[13px] text-muted">Using only the passage, is this statement true, false, or is there not enough information to say?</p>
-              </>
-            ) : (
-              <p className="mt-3 text-[17px] font-medium leading-relaxed text-ink">{q.prompt}</p>
-            )}
-            {category === 'abstract' && <div className="mt-4">{sequence('grid-cols-3 gap-2 min-[480px]:grid-cols-6')}</div>}
+            {prompt}
+            {q.sequence && <Sequence figures={q.sequence} className="mt-4 grid-cols-3 gap-2 min-[480px]:grid-cols-6" />}
             <div className="mt-5">
-              {category === 'abstract' && <p className="mb-2 text-[14px] font-semibold">Choose your answer</p>}
-              <OptionList name={q.id} options={q.options} selected={attempt.answers[q.id]} onSelect={(id) => onAnswer(q.id, id)} plain={category === 'verbal'} />
+              {q.sequence && <p className="mb-2 text-[14px] font-semibold">Choose your answer</p>}
+              {options}
             </div>
             <button
               type="button"
@@ -275,19 +320,23 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
           </section>
         </main>
 
-        {category === 'numerical' && calcOpen && (
-          <div className="fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-30 border-t border-line-strong bg-paper shadow-[0_-12px_30px_-18px_rgba(15,17,21,0.45)]">
-            <div className="relative mx-auto max-w-[420px] px-4 pt-3 pb-3">
-              <button type="button" onClick={() => setCalcOpen(false)} className="absolute top-2 right-3 rounded p-1.5 text-muted hover:text-ink" aria-label="Close calculator">
-                <X className="size-4" aria-hidden />
-              </button>
-              <Calculator />
+        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]">
+          {showCalc && (
+            <div className="border-b border-line-strong shadow-[0_-12px_30px_-18px_rgba(15,17,21,0.45)]">
+              <div className="relative mx-auto max-w-[420px] px-4 pt-3 pb-3">
+                <button type="button" onClick={() => setCalcOpen(false)} className="absolute top-2 right-3 rounded p-1.5 text-muted hover:text-ink" aria-label="Close calculator">
+                  <X className="size-4" aria-hidden />
+                </button>
+                <Calculator />
+              </div>
             </div>
-          </div>
-        )}
-
-        <nav aria-label="Question navigation" className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-paper pb-[env(safe-area-inset-bottom)]">
-          <div className="mx-auto flex max-w-[720px] items-center gap-2 px-3 py-2.5">
+          )}
+          {alongBottom && (
+            <div className="mx-auto max-w-[720px] border-b border-line">
+              <QuestionPalette items={items} current={index} answers={section.answers} flagged={flagged} onGo={onGo} layout="strip" redGreen />
+            </div>
+          )}
+          <nav aria-label="Question navigation" className="mx-auto flex max-w-[720px] items-center gap-2 px-3 py-2.5">
             <button type="button" className="btn btn-secondary h-11 px-3" onClick={() => onGo(index - 1)} disabled={index === 0} aria-label="Previous question">
               <ChevronLeft className="size-5" aria-hidden />
             </button>
@@ -314,11 +363,11 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
               </button>
             ) : (
               <button type="button" className="btn btn-primary h-11 flex-1 px-3" onClick={() => setConfirming(true)}>
-                Submit
+                {nextTitle ? 'Finish' : 'Submit'}
               </button>
             )}
-          </div>
-        </nav>
+          </nav>
+        </div>
 
         <Dialog
           open={paletteOpen}
@@ -337,7 +386,7 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
                   setConfirming(true);
                 }}
               >
-                Submit test
+                {nextTitle ? 'Finish section' : 'Submit test'}
               </button>
             </>
           }
@@ -346,8 +395,9 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
           <QuestionPalette
             items={items}
             current={index}
-            answers={attempt.answers}
+            answers={section.answers}
             flagged={flagged}
+            redGreen={alongBottom}
             onGo={(i) => {
               setPaletteOpen(false);
               onGo(i);
@@ -359,6 +409,55 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
     );
   }
 
+  /* ------------------------------ Laptop layout ------------------------------ */
+
+  const question = (
+    <div className="px-9 py-8 short:py-6">
+      {questionHeader}
+      {prompt}
+      <div className="mt-6">{options}</div>
+      {nav}
+    </div>
+  );
+
+  const body =
+    category === 'verbal' || category === 'numerical' ? (
+      <div
+        className={`grid h-full ${
+          alongBottom && category === 'numerical' ? 'grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)_268px]' : 'grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]'
+        }`}
+      >
+        <section aria-label={category === 'verbal' ? 'Passage' : 'Data'} className="min-h-0 overflow-y-auto border-r border-line bg-paper">
+          <div className="px-9 py-8 short:py-6">{category === 'verbal' ? passage : <ExhibitList exhibits={item.group.exhibits ?? []} />}</div>
+        </section>
+        <section aria-label="Question" className="min-h-0 overflow-y-auto">
+          {question}
+        </section>
+        {alongBottom && category === 'numerical' && (
+          <aside className="min-h-0 overflow-y-auto border-l border-line bg-paper px-5 py-6">
+            <Calculator />
+          </aside>
+        )}
+      </div>
+    ) : category === 'general' ? (
+      <div className="h-full overflow-y-auto">
+        <div className="mx-auto max-w-[760px]">{question}</div>
+      </div>
+    ) : (
+      <div className="h-full overflow-y-auto">
+        <div className={`mx-auto px-10 ${alongBottom ? 'max-w-[900px] py-6 short:max-w-[840px]' : 'max-w-[980px] py-8 short:py-6'}`}>
+          {questionHeader}
+          <p className="mt-3 text-[19px] font-semibold">{q.prompt}</p>
+          <Sequence figures={q.sequence ?? []} className={`grid-cols-6 gap-3 ${alongBottom ? 'mt-4' : 'mt-6'}`} />
+          <p className={`mb-3 text-[15px] font-semibold ${alongBottom ? 'mt-6' : 'mt-8'}`}>Choose your answer</p>
+          {options}
+          {nav}
+        </div>
+      </div>
+    );
+
+  const leftToAnswer = <p className="tabular mb-3 text-[13px] text-muted">{unanswered === 0 ? 'All questions answered.' : `${unanswered} not answered yet.`}</p>;
+
   return (
     <div className="flex h-screen flex-col bg-canvas">
       <header className="relative z-10 shrink-0 border-b border-line bg-paper">
@@ -366,8 +465,8 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
           <Brand compact />
           <span className="h-7 w-px bg-line" aria-hidden />
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-semibold leading-tight">{assessment.title}</p>
-            <p className="text-[13px] leading-tight text-muted">{difficultyById(attempt.difficulty).label} difficulty</p>
+            <p className="truncate text-[15px] font-semibold leading-tight">{title}</p>
+            <p className="text-[13px] leading-tight text-muted">{place ? `${place}, ${level}` : `${level} difficulty`}</p>
           </div>
           <div className="ml-auto flex items-center gap-8">
             <div className="text-right text-[13px] leading-tight">
@@ -380,152 +479,91 @@ export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo,
                 {answered} of {items.length} answered
               </p>
             </div>
-            <div
-              className={`tabular flex min-w-[132px] flex-col items-end rounded-[8px] px-3 py-1.5 leading-tight transition-colors ${
-                urgency === 'critical' ? 'bg-wrong text-white' : urgency === 'warning' ? 'bg-review-soft text-warn' : 'text-ink'
-              }`}
-            >
-              <span className={`text-[12px] ${urgency === 'normal' ? 'text-muted' : ''}`}>Time left</span>
-              <span className="text-[26px] font-semibold tracking-[-0.01em]" aria-hidden>
-                {clock(remaining)}
-              </span>
-            </div>
+            {timeBox}
           </div>
         </div>
-        <div className="h-[3px] w-full bg-line" aria-hidden>
-          <div
-            className={`h-full transition-[width] duration-300 ease-linear ${urgency === 'critical' ? 'bg-wrong' : urgency === 'warning' ? 'bg-warn' : 'bg-ink'}`}
-            style={{ width: `${(remaining / total) * 100}%` }}
-          />
-        </div>
-        <TimeAnnouncer remaining={remaining} />
+        {timeBar}
       </header>
+      {notice}
 
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_290px]">
-        <main className="min-h-0 overflow-hidden">
-          {category === 'abstract' ? (
-            <div className="h-full overflow-y-auto">
-              <div className="mx-auto max-w-[980px] px-10 py-8">
-                {questionHeader}
-                <p className="mt-3 text-[19px] font-semibold">{q.prompt}</p>
-                <div className="mt-6 grid gap-3" style={{ gridTemplateColumns: `repeat(${q.sequence?.length ?? 6}, minmax(0, 1fr))` }}>
-                  {q.sequence?.map((f, i) => (
-                    <div key={i} className="aspect-square rounded-[6px] border-2 border-ink bg-paper p-1.5">
-                      {f ? (
-                        <FigureView figure={f} label={`Figure ${i + 1} of the sequence`} />
-                      ) : (
-                        <div className="flex h-full items-center justify-center bg-[repeating-linear-gradient(135deg,#f3f4f5_0_6px,#fff_6px_12px)] text-[40px] font-semibold text-ink" aria-label="Missing figure">
-                          ?
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                <p className="mt-8 mb-3 text-[15px] font-semibold">Choose your answer</p>
-                <OptionList name={q.id} options={q.options} selected={attempt.answers[q.id]} onSelect={(id) => onAnswer(q.id, id)} />
-                {nav}
+      {alongBottom ? (
+        <>
+          <main className="min-h-0 flex-1 overflow-hidden">{body}</main>
+          <footer className="shrink-0 border-t border-line-strong bg-paper px-6 py-3">
+            <QuestionPalette items={items} current={index} answers={section.answers} flagged={flagged} onGo={onGo} layout="row" redGreen />
+            <div className="mt-3 flex items-center gap-3">
+              {!last && (
+                <button type="button" className="btn btn-secondary" onClick={() => setConfirming(true)}>
+                  {finishLabel}
+                </button>
+              )}
+              <PaletteKey compact redGreen className="ml-2 flex gap-5 text-[12.5px] text-ink-soft" />
+              <div className="ml-auto flex items-center gap-3">
+                {markButton}
+                {previousButton}
+                {nextButton}
               </div>
             </div>
+          </footer>
+        </>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_290px]">
+          <main className="min-h-0 overflow-hidden">{body}</main>
+          {category === 'numerical' ? (
+            // With the calculator, the sidebar scrolls as one column so neither part squeezes the other.
+            <aside className="flex min-h-0 flex-col overflow-y-auto border-l border-line bg-paper">
+              <div className="shrink-0 px-5 pt-4 pb-3">
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <p className="text-[14px] font-semibold">Questions</p>
+                  <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
+                    Submit test
+                  </button>
+                </div>
+                <QuestionPalette items={items} current={index} answers={section.answers} flagged={flagged} onGo={onGo} layout="compact" />
+              </div>
+              <div className="shrink-0 border-t border-line px-5 py-3">
+                <Calculator />
+              </div>
+            </aside>
           ) : (
-            <div className="grid h-full grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)]">
-              <section aria-label={category === 'verbal' ? 'Passage' : 'Data'} className="min-h-0 overflow-y-auto border-r border-line bg-paper">
-                <div className="px-9 py-8">
-                  {category === 'verbal' ? (
-                    <>
-                      <h2 className="text-[13px] font-semibold text-muted">Passage</h2>
-                      <h3 className="mt-1 text-[20px] font-semibold">{item.group.title}</h3>
-                      <div className="passage mt-4 max-w-[64ch] font-serif text-[17.5px] leading-[1.7] text-ink">
-                        {item.group.passage?.map((p, i) => <p key={i}>{p}</p>)}
-                      </div>
-                    </>
-                  ) : (
-                    <ExhibitList exhibits={item.group.exhibits ?? []} />
-                  )}
-                </div>
-              </section>
-              <section aria-label="Question" className="min-h-0 overflow-y-auto">
-                <div className="px-9 py-8">
-                  {questionHeader}
-                  {category === 'verbal' ? (
-                    <>
-                      <p className="mt-4 font-serif text-[21px] leading-snug text-ink">{q.prompt}</p>
-                      <p className="mt-3 text-[14px] text-muted">Using only the passage, is this statement true, false, or is there not enough information to say?</p>
-                    </>
-                  ) : (
-                    <p className="mt-4 text-[18px] leading-relaxed text-ink">{q.prompt}</p>
-                  )}
-                  <div className="mt-6">
-                    <OptionList name={q.id} options={q.options} selected={attempt.answers[q.id]} onSelect={(id) => onAnswer(q.id, id)} plain={category === 'verbal'} />
-                  </div>
-                  {nav}
-                </div>
-              </section>
-            </div>
-          )}
-        </main>
-
-        {/* With the calculator, the sidebar scrolls as one column so neither part squeezes the other. */}
-        <aside className={`flex min-h-0 flex-col border-l border-line bg-paper ${category === 'numerical' ? 'overflow-y-auto' : ''}`}>
-          <div className={category === 'numerical' ? 'shrink-0 px-5 pt-4 pb-3' : 'min-h-0 flex-1 overflow-y-auto p-6'}>
-            {category === 'numerical' ? (
-              <div className="mb-3 flex items-center justify-between gap-3">
-                <p className="text-[14px] font-semibold">Questions</p>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setConfirming(true)}>
+            <aside className="flex min-h-0 flex-col border-l border-line bg-paper">
+              <div className="min-h-0 flex-1 overflow-y-auto p-6">
+                <p className="mb-4 text-[14px] font-semibold">Questions</p>
+                <QuestionPalette items={items} current={index} answers={section.answers} flagged={flagged} onGo={onGo} />
+              </div>
+              <div className="border-t border-line p-6">
+                {leftToAnswer}
+                <button type="button" className="btn btn-primary w-full" onClick={() => setConfirming(true)}>
                   Submit test
                 </button>
               </div>
-            ) : (
-              <p className="mb-4 text-[14px] font-semibold">Questions</p>
-            )}
-            <QuestionPalette items={items} current={index} answers={attempt.answers} flagged={flagged} onGo={onGo} compact={category === 'numerical'} />
-          </div>
-          {category === 'numerical' && (
-            <div className="shrink-0 border-t border-line px-5 py-3">
-              <Calculator />
+            </aside>
+          )}
+        </div>
+      )}
+      {confirmDialog}
+    </div>
+  );
+}
+
+/** The row of figures, with a question mark where one is missing. */
+function Sequence({ figures, className }: { figures: (Figure | null)[]; className: string }) {
+  return (
+    <div className={`grid ${className}`}>
+      {figures.map((f, i) => (
+        <div key={i} className="aspect-square rounded-[6px] border-2 border-ink bg-paper p-1 lg:p-1.5">
+          {f ? (
+            <FigureView figure={f} label={`Figure ${i + 1} of the sequence`} />
+          ) : (
+            <div
+              className="flex h-full items-center justify-center bg-[repeating-linear-gradient(135deg,#f3f4f5_0_6px,#fff_6px_12px)] text-[32px] font-semibold text-ink lg:text-[40px]"
+              aria-label="Missing figure"
+            >
+              ?
             </div>
           )}
-          {/* Numerical tests show Submit beside the question numbers instead, to leave room for the calculator. */}
-          <div className={`border-t border-line p-6 ${category === 'numerical' ? 'hidden' : ''}`}>
-            <p className="tabular mb-3 text-[13px] text-muted">
-              {unanswered === 0 ? 'All questions answered.' : `${unanswered} not answered yet.`}
-            </p>
-            <button type="button" className="btn btn-primary w-full" onClick={() => setConfirming(true)}>
-              Submit test
-            </button>
-          </div>
-        </aside>
-      </div>
-
-      <Dialog
-        open={confirming}
-        title="Are you sure you want to submit your assessment?"
-        onClose={() => setConfirming(false)}
-        actions={
-          <>
-            <button type="button" className="btn btn-secondary" onClick={() => setConfirming(false)} autoFocus>
-              Continue assessment
-            </button>
-            <button type="button" className="btn btn-primary" onClick={() => submit(false)}>
-              Submit assessment
-            </button>
-          </>
-        }
-      >
-        {unanswered > 0 ? (
-          <p>
-            You have <strong className="text-ink">{unanswered}</strong> unanswered {unanswered === 1 ? 'question' : 'questions'}. There is no negative marking, so a guess
-            cannot lose you marks.
-          </p>
-        ) : (
-          <p>You have answered every question.</p>
-        )}
-        {flagged.size > 0 && (
-          <p className="mt-2">
-            {flagged.size} {flagged.size === 1 ? 'question is' : 'questions are'} still marked for review.
-          </p>
-        )}
-        <p className="mt-2">You still have {clock(remaining)} left. Once you submit, you cannot change your answers.</p>
-      </Dialog>
+        </div>
+      ))}
     </div>
   );
 }

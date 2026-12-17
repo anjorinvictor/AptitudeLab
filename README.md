@@ -2,32 +2,50 @@
 
 **Prepare. Practise. Improve.**
 
-AptitudeLab is a timed practice site for Dragnet-style graduate aptitude tests. It covers verbal, numerical and abstract reasoning. Candidates enter their name, choose an assessment and a difficulty, and answer against the clock. They then get a score and a worked explanation for every question.
+AptitudeLab is a timed practice site for graduate and internship aptitude tests. Candidates enter their name, choose a test, a subject and a difficulty, and answer against the clock. They then get a score and a worked explanation for every question.
 
 It is a static site with no accounts, no backend, no database and no AI. Everything runs in the browser, and nothing a candidate enters is sent anywhere.
 
 Built by Anjorin Olamide. This is an independent practice site and is not affiliated with Dragnet or any employer.
 
+## The tests
+
+| Test | Section | Questions | Time | Format |
+| --- | --- | --- | --- | --- |
+| **Dragnet past-question style** | Verbal | 20 | 20 min | Passages with True, False or Cannot say statements |
+| | Numerical | 20 | 20 min | Tables and charts, several questions on each |
+| | Abstract | 12 | 10 min | Figure sequences with picture answers |
+| **Last test format** | Verbal | 30 | 20 min | Short passages, ordinary questions, four options |
+| | Numerical | 30 | 20 min | Quick pie, bar and line chart questions, five options |
+| | General knowledge | 20 | 15 min | Nigeria, Africa, the world and science, four options |
+| **Full mock test** | Verbal, numerical and abstract | 80 | 55 min | Three timed sections in one sitting |
+| | Verbal, numerical and general knowledge | 80 | 55 min | Three timed sections in one sitting |
+
+Single subjects come in Easy, Normal, Hard and Extreme. Mock tests come in Normal, Hard and Extreme. Extreme has 50% more questions and allows half the time those questions would normally get.
+
 ## Features
 
-- **Three assessments:**
-  - Verbal: passages with True, False or Cannot say statements.
-  - Numerical: tables and charts with multiple-choice answers.
-  - Abstract: figure sequences with picture answers.
-- **Four difficulties:**
-  - Easy, Normal and Hard use the standard length: 20 questions in 20 minutes for verbal and numerical, and 12 in 10 minutes for abstract.
-  - Extreme has 50% more questions and allows half the time those questions would normally get. That is 30 in 15 minutes for verbal and numerical, and 18 in 7½ minutes for abstract.
 - **A real test screen:**
   - A countdown timer that cannot be paused. It keeps running across tab switches and page refreshes, and the test submits itself at zero.
-  - A question list (grey: not answered, green: answered, orange: marked for review), mark for review, Previous and Next, and a confirmation before submitting.
-- **Results:** score, percentage, correct, incorrect and unanswered counts, and time used.
+  - Previous and Next, mark for review, and a confirmation before submitting.
+  - Last test format and mocks show the question numbers along the bottom, red for unanswered and green for answered. In a mock, the next section opens by itself when a section's time runs out.
+- **On-screen calculator** in numerical tests.
+- **Results:** score, percentage, correct, incorrect and unanswered counts, and time used, with a breakdown by section for mocks.
 - **Answer review:** every question shows the candidate's answer, the correct answer and a worked solution. The review can be filtered by status and printed or saved as a PDF.
 - **Fresh questions on every attempt:**
   - Numerical and abstract questions are generated from templates, so each attempt gets new data, charts and patterns.
-  - Verbal passages the candidate has not seen yet come first.
-- **Question bank:** 84 original verbal passages (336 statements), 26 numerical templates and 26 abstract pattern families. Hard numerical sets use multi-step questions (reverse percentages, forecasts, compounding, unit changes) and sometimes end with "None of these". Hard abstract figures combine two or four independent patterns.
-- **On-screen calculator** in numerical tests (add, subtract, multiply, divide).
-- **Desktop-first:** on small screens, a notice explains that the assessment is designed for laptops and desktops.
+  - Reading and general knowledge questions the candidate has not seen yet come first.
+- **Works on phones, tablets and laptops.**
+
+## The question bank
+
+- 378 four-option reading questions on 189 short passages
+- 336 True, False or Cannot say statements on 84 passages
+- 884 general knowledge questions
+- 56 quick chart templates and 26 data set templates
+- 35 abstract pattern families
+
+`npm run validate` prints the current figures.
 
 ## Run it locally
 
@@ -55,39 +73,60 @@ Netlify works the same way, with the same build command and `dist` as the publis
 ```
 src/
   data/
-    assessments.ts          Durations, question counts and difficulty levels
-    verbalQuestions.ts      Verbal passages and statements
-    numericalQuestions.ts   Numerical templates (with tiers) and fixed sets
-    numerical/              The numerical templates themselves
-    abstractQuestions.ts    Abstract templates and fixed questions
-    abstract/               Pattern families and shape helpers
+    assessments.ts          Tests, sections, durations, question counts and levels
+    verbalQuestions.ts      True, False or Cannot say passages
+    comprehensionQuestions.ts  Four-option reading (passages are in verbal/)
+    generalQuestions.ts     General knowledge (questions are in general/)
+    numericalQuestions.ts   Numerical templates (in numerical/) and fixed sets
+    abstractQuestions.ts    Abstract templates (in abstract/) and fixed questions
   lib/
-    engine.ts               Builds a test, rebuilds it after a refresh, marks it
+    engine.ts               Picks questions, rebuilds a test after a refresh, marks it
+    attempt.ts              Sections, deadlines and moving from one section to the next
     options.ts              Builds answer options and distractors
     storage.ts              sessionStorage and localStorage (browser only)
-  components/               Charts, figures, question list, dialogs
-  screens/                  Welcome, difficulty, instructions, test, results
+  components/               Charts, figures, question numbers, calculator, dialogs
+  screens/                  Welcome, subject, difficulty, instructions, test, results
 scripts/validate-questions.ts
 source_materials/           Local reference material (the PDF is git-ignored)
 ```
 
-## How the question bank works
+## Adding questions
 
-Each question has a unique id, its options, the correct answer, an explanation, worked solution steps and its provenance. Each group (a passage, a data set or a single abstract question) has a **tier**: 1 for Easy, 2 for Normal and 3 for Hard. Extreme draws from tier 3.
+Each question has a unique id, its options, the correct answer and an explanation. Each question or group has a **tier**: 1 easy, 2 medium, 3 hard. The Dragnet-style tests use one tier per difficulty. The last test format and the mocks mix the tiers; the shares are in `MIX` in `src/lib/engine.ts`.
 
-### Add a verbal passage
+### A general knowledge question
 
-In `src/data/verbalQuestions.ts`, copy an existing `passage(...)` entry into the right tier and give it a new id. Each statement is:
+Add a row to the right topic in `src/data/general/`. The right answer always comes first; the test shuffles the options.
+
+```ts
+[1, 'Question?', 'Right answer', ['Wrong', 'Wrong', 'Wrong'], 'Why the answer is right.'],
+```
+
+### A four-option reading passage
+
+Copy a `read(...)` entry in `src/data/verbal/reading1.ts` (easy), `reading2.ts` (medium) or `reading3.ts` (hard) and give it a new id. Each question is:
+
+```ts
+['Question?', 'Right answer', ['Wrong', 'Wrong', 'Wrong'], 'The exact words in the passage it rests on.', 'Why the answer is right.'],
+```
+
+### A True, False or Cannot say passage
+
+Copy a `passage(...)` entry in `src/data/verbalQuestions.ts` into the right tier and give it a new id. Each statement is:
 
 ```ts
 ['Statement to judge.', 'T' | 'F' | 'C', 'The sentence from the passage it rests on.', 'Why the answer is right.']
 ```
 
-### Add a fixed numerical set
+### A quick chart
+
+Add a line to one of the lists of contexts in `src/data/numerical/quick.ts`: a title, the labels and the range of figures. The questions and worked solutions are generated from it at all three tiers.
+
+### A numerical data set
 
 Add a `QuestionGroup` to `numericalGroups` in `src/data/numericalQuestions.ts`. Give it `exhibits` (a table, bar, line or pie chart, or an image) and its questions. To add a new **template**, copy one from `src/data/numerical/` and register it in `numericalTemplates`.
 
-### Add an image-based abstract question
+### An image-based abstract question
 
 Put the images in `public/abstract/`. Then add a group to `abstractGroups` that uses figures like `{ type: 'image', src: '/abstract/q1-seq-1.png', alt: '...' }`.
 
@@ -99,10 +138,11 @@ npm run validate
 
 This checks:
 
-- Ids are unique, every answer is one of the options, and no two options look the same.
-- Every question has an explanation.
-- Every template builds valid questions for hundreds of seeds at every difficulty.
-- Every assessment builds a test of the right length.
+- Ids and wording are unique, every answer is one of the options, and no two options look the same.
+- Every question has an explanation, and reading questions quote words that are really in the passage.
+- Every template builds valid questions for hundreds of seeds at every tier.
+- Every test builds the right number of questions at every difficulty, with no repeats.
+- No letter is the right answer much more often than the others.
 
 Run it after any change to the questions.
 

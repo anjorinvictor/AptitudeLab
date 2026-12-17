@@ -1,13 +1,13 @@
 // Shared types for the question bank, the assessment engine and the screens.
 
-export type Category = 'verbal' | 'numerical' | 'abstract';
+export type Category = 'verbal' | 'numerical' | 'abstract' | 'general';
 
 export type Difficulty = 'easy' | 'normal' | 'hard' | 'extreme';
 
 /** Content tier: 1 easy, 2 normal, 3 hard. Extreme tests draw from tier 3. */
 export type Tier = 1 | 2 | 3;
 
-/** Option letters. Verbal questions use T / F / C (True, False, Cannot say). */
+/** Option letters. Statements to judge use T / F / C (True, False, Cannot say). */
 export type OptionId = string;
 
 /** Where a question came from. Every question carries one. */
@@ -125,6 +125,8 @@ export interface Question {
   category: Category;
   /** The question, or the statement to judge for verbal reasoning. */
   prompt: string;
+  /** Verbal: the prompt is a statement to judge True, False or Cannot say. */
+  statement?: boolean;
   options: Option[];
   answer: OptionId;
   /** One or two sentences: why the correct answer is correct. */
@@ -169,40 +171,82 @@ export interface GroupTemplate {
   build: (seed: number, tier: Tier) => QuestionGroup;
 }
 
-/* ---------- Assessments and attempts ---------- */
+/* ---------- Tests and attempts ---------- */
 
-export interface AssessmentConfig {
-  id: Category;
+/** The three kinds of practice: Dragnet past-question style, the format of the last test, and full mocks. */
+export type Track = 'dragnet' | 'last' | 'mock';
+
+export type TestId =
+  | 'verbal'
+  | 'numerical'
+  | 'abstract'
+  | 'last-verbal'
+  | 'last-numerical'
+  | 'last-general'
+  | 'mock-abstract'
+  | 'mock-general';
+
+/**
+ * Which part of the question bank a section draws from.
+ * statements: passages with True / False / Cannot say. sets: data sets with four questions each.
+ * figures: abstract sequences of one difficulty. comprehension: one question per short passage.
+ * quick: short chart questions. general: general knowledge. mixed-figures: abstract, easy and hard together.
+ */
+export type Bank = 'statements' | 'sets' | 'figures' | 'comprehension' | 'quick' | 'general' | 'mixed-figures';
+
+/** One timed part of a test. Single-subject tests have one; mocks have three. */
+export interface SectionConfig {
+  category: Category;
+  bank: Bank;
   title: string;
-  shortTitle: string;
-  description: string;
-  /** Standard length, used by Easy, Normal and Hard. Extreme is derived from these. */
+  /** Standard length. Extreme is derived from these. */
   durationMinutes: number;
   questionCount: number;
-  /** Shown on the selection card, e.g. "True / False / Cannot say". */
+  /** Short description of the questions, e.g. "Short passages, four options". */
   format: string;
 }
 
-/** How to rebuild one group of a test: a fixed group by id, or a template plus seed. */
-export type GroupRef =
-  | { kind: 'static'; groupId: string }
-  | { kind: 'template'; templateId: string; seed: number; tier: Tier };
+export interface TestConfig {
+  id: TestId;
+  track: Track;
+  title: string;
+  description: string;
+  sections: SectionConfig[];
+  /** Difficulties offered, in order. */
+  levels: Difficulty[];
+}
 
-export interface Attempt {
-  id: string;
-  assessmentId: Category;
-  difficulty: Difficulty;
-  candidate: string;
+/**
+ * How to rebuild one group of a test: a fixed group by id, or a template plus
+ * seed. `pick` limits it to some of the group's questions (by position).
+ * On a fixed group, `seed` shuffles the answer options.
+ */
+export type GroupRef =
+  | { kind: 'static'; groupId: string; pick?: number[]; seed?: number }
+  | { kind: 'template'; templateId: string; seed: number; tier: Tier; pick?: number[] };
+
+/** Progress through one section. Times are epoch milliseconds and are 0 until the section starts. */
+export interface SectionAttempt {
   groupRefs: GroupRef[];
-  /** Epoch milliseconds. The timer is always derived from these, never counted down in state. */
+  /** The timer is always derived from these, never counted down in state. */
   startedAt: number;
   endsAt: number;
   answers: Record<string, OptionId>;
   flagged: string[];
   currentIndex: number;
-  status: 'in-progress' | 'submitted';
   submittedAt?: number;
   autoSubmitted?: boolean;
+}
+
+export interface Attempt {
+  id: string;
+  testId: TestId;
+  difficulty: Difficulty;
+  candidate: string;
+  sections: SectionAttempt[];
+  /** Index of the section being answered. */
+  current: number;
+  status: 'in-progress' | 'submitted';
 }
 
 /** A question placed in a test, with the group it belongs to. */

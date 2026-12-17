@@ -28,6 +28,11 @@ export const CORNER_NAMES = ['top left', 'top right', 'bottom right', 'bottom le
 export const GRID3: [number, number][] = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => [22 + c * 28, 22 + r * 28] as [number, number]));
 
 export const mod = (n: number, m: number) => ((n % m) + m) % m;
+export const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n));
+/** 0, 1, 3, 6, 10: steps that grow by one each time. */
+export const tri = (i: number) => (i * (i + 1)) / 2;
+
+export const ALL_ROTATIONS = [0, 45, 90, 135, 180, 225, 270, 315];
 
 /** n dots laid out in rows of up to `perRow`, centred in the box. */
 export function dots(n: number, fill: Fill = 'solid', perRow = 4, cy = 50, r = 6): AreaShape[] {
@@ -53,6 +58,8 @@ export const FILL_WORD: Record<Fill, string> = {
   hatched: 'striped',
   white: 'white',
 };
+export const fillCycleWords = (fills: Fill[]) => fills.map((f) => FILL_WORD[f]).join(', ');
+export const flipFill = (f: Fill): Fill => (f === 'solid' ? 'none' : 'solid');
 
 export const SHAPE_WORD: Partial<Record<ShapeKind, string>> = {
   circle: 'circle',

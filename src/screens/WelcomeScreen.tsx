@@ -1,29 +1,24 @@
-import { BookOpenText, ChartColumn, Shapes } from 'lucide-react';
+import { ClipboardList, FileText, Timer, type LucideIcon } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { ASSESSMENTS } from '../data/assessments';
-import { verbalGroups } from '../data/verbalQuestions';
-import { hasQuestions } from '../lib/engine';
+import { TRACKS, testShape, testsIn } from '../data/assessments';
 import { SiteFooter, TopBar } from '../components/Brand';
-import type { Category } from '../types';
+import { ChoiceCard } from '../components/ChoiceCard';
+import { duration } from '../lib/format';
+import type { Track } from '../types';
 
-const ICONS: Record<Category, typeof BookOpenText> = {
-  verbal: BookOpenText,
-  numerical: ChartColumn,
-  abstract: Shapes,
-};
+const ICONS: Record<Track, LucideIcon> = { dragnet: FileText, last: ClipboardList, mock: Timer };
 
-const verbalStatements = verbalGroups.reduce((s, g) => s + g.questions.length, 0);
-
-const BANK: Record<Category, string> = {
-  verbal: `${verbalGroups.length} passages, ${verbalStatements} statements. Passages you have not seen come first.`,
-  numerical: 'A new set of tables and charts is generated for every attempt.',
-  abstract: 'New figure patterns are generated for every attempt.',
+const mock = testShape(testsIn('mock')[0], 'normal');
+const META: Record<Track, [string, string]> = {
+  dragnet: ['3 subjects', 'Easy to Extreme'],
+  last: ['3 subjects', 'Easy to Extreme'],
+  mock: [duration(mock.durationMs), `${mock.questionCount} questions`],
 };
 
 interface Props {
   name: string;
   onNameChange: (name: string) => void;
-  onChoose: (category: Category) => void;
+  onChoose: (track: Track) => void;
   onHome: () => void;
 }
 
@@ -31,7 +26,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
-  const choose = (id: Category) => {
+  const choose = (id: Track) => {
     if (name.trim().length < 2) {
       setError('Enter your name first. It appears on your results.');
       input.current?.focus();
@@ -43,19 +38,24 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
       <TopBar onHome={onHome} />
-      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 gap-12 px-4 sm:px-8 py-8 sm:py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:py-20">
+      {/* Laptops: introduction and steps on the left, form on the right. Phones: the form comes before the steps. */}
+      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 content-start gap-x-12 gap-y-8 px-4 sm:px-8 py-8 sm:py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-y-10 lg:py-20">
         <section className="max-w-[460px]">
           <h1 className="text-[32px] font-semibold leading-[1.08] tracking-[-0.02em] text-ink sm:text-[40px] lg:text-[46px]">Welcome to AptitudeLab</h1>
           <p className="mt-5 text-[18px] leading-relaxed text-ink-soft">
-            Improve your aptitude test performance through timed practice. The format follows the Dragnet entry-level test: verbal, numerical and abstract
-            reasoning, with no negative marking. Numerical tests include a basic on-screen calculator.
+            Timed practice for your aptitude test. Work in the style of the Dragnet past questions, in the format of the last test, or sit a full mock with
+            three sections. Every test is different, and nothing is deducted for a wrong answer.
           </p>
-          <ol className="mt-10 space-y-5 border-t border-line pt-8">
+        </section>
+
+        <section className="order-last max-w-[460px] border-t border-line pt-8 lg:order-none lg:col-start-1 lg:row-start-2" aria-label="How it works">
+          <ol className="space-y-5">
             {[
               ['Enter your name', 'No account, email or password.'],
-              ['Choose an assessment and difficulty', 'Easy, Normal, Hard or Extreme.'],
+              ['Choose a test and a subject', 'Dragnet past-question style, last test format, or a full mock.'],
+              ['Choose a difficulty', 'From Easy to Extreme. Mock tests start at Normal.'],
               ['Answer against the clock', 'The test submits itself when time runs out.'],
-              ['Review every answer', 'See the correct answer and a worked solution for each question.'],
+              ['Review every answer', 'See the correct answer and the reason for it.'],
             ].map(([title, body], i) => (
               <li key={title} className="flex gap-4">
                 <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full border border-ink text-[13px] font-semibold">{i + 1}</span>
@@ -68,7 +68,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
           </ol>
         </section>
 
-        <section className="panel p-5 sm:p-8" aria-labelledby="start-heading">
+        <section className="panel self-start p-5 sm:p-8 lg:col-start-2 lg:row-span-2 lg:row-start-1" aria-labelledby="start-heading">
           <h2 id="start-heading" className="sr-only">
             Start practising
           </h2>
@@ -101,36 +101,13 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
             </p>
           )}
 
-          <p className="mt-9 text-[15px] font-semibold text-ink">Choose an assessment</p>
+          <p className="mt-9 text-[15px] font-semibold text-ink">Choose a test</p>
           <ul className="mt-3 space-y-3">
-            {ASSESSMENTS.map((a) => {
-              const Icon = ICONS[a.id];
-              const available = hasQuestions(a.id);
-              return (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    disabled={!available}
-                    onClick={() => choose(a.id)}
-                    className="group grid w-full grid-cols-[auto_1fr] items-start gap-x-4 gap-y-2 rounded-[8px] border border-line bg-paper p-4 text-left sm:grid-cols-[auto_1fr_auto] sm:gap-5 sm:p-5 transition-colors hover:border-ink disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <span className="flex size-11 items-center justify-center rounded-[8px] border border-line text-ink transition-colors group-hover:border-ink group-hover:bg-ink group-hover:text-white">
-                      <Icon className="size-5" strokeWidth={1.8} aria-hidden />
-                    </span>
-                    <span>
-                      <span className="block text-[17px] font-semibold text-ink">{a.title}</span>
-                      <span className="mt-1 block text-[14.5px] leading-relaxed text-ink-soft">{a.description}</span>
-                      <span className="mt-2 block text-[13px] text-muted">{available ? BANK[a.id] : 'No questions are available for this assessment yet.'}</span>
-                    </span>
-                    <span className="tabular col-start-2 text-[13px] leading-5 text-muted sm:col-start-3 sm:row-start-1 sm:text-right">
-                      <span className="font-semibold text-ink sm:block">{a.durationMinutes} min</span>
-                      <span className="sm:hidden">, </span>
-                      {a.questionCount} questions
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {TRACKS.map((t) => (
+              <li key={t.id}>
+                <ChoiceCard icon={ICONS[t.id]} title={t.title} description={t.description} meta={META[t.id]} onClick={() => choose(t.id)} />
+              </li>
+            ))}
           </ul>
         </section>
       </main>

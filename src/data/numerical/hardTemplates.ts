@@ -439,7 +439,7 @@ export const factoryDefects: RawTemplate = {
     const b1 = numberOptions(rng, totalDef, [(sum(u) * 1000 * sum(d)) / 4 / 100, totalDef - def[0], totalDef * 10], units);
 
     const best = good.indexOf(Math.max(...good));
-    const b2 = textOptions(rng, plants[best], plants.filter((_, i) => i !== best), 4, true);
+    const b2 = textOptions(rng, plants[best], plants.filter((_, i) => i !== best), 4, plants);
 
     const f = rng.int(0, 3);
     const c3 = (def[f] * cost[f]) / 1e6;
@@ -620,7 +620,7 @@ export const loanOffers: RawTemplate = {
 
     const cheap = total1.indexOf(Math.min(...total1));
     const lowRate = r.indexOf(Math.min(...r));
-    const b2 = textOptions(rng, lenders[cheap], lenders.filter((_, i) => i !== cheap), 4, true);
+    const b2 = textOptions(rng, lenders[cheap], lenders.filter((_, i) => i !== cheap), 4, lenders);
 
     const dear = total1.indexOf(Math.max(...total1));
     const gap = total1[dear] - total1[cheap];

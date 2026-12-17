@@ -30,7 +30,7 @@ export const graduateHires: RawTemplate = {
 
     const best = depts.reduce((m, d) => (d.change > m.change ? d : m));
     const mostNew = depts.reduce((m, d) => (d.b - d.a > m.b - m.a ? d : m));
-    const b2 = textOptions(rng, best.name, names.filter((n) => n !== best.name), 4, true);
+    const b2 = textOptions(rng, best.name, names.filter((n) => n !== best.name), 4, names);
 
     const [p, r] = rng.sample(depts, 2);
     const right = ratio(p.a, r.a);
@@ -117,15 +117,15 @@ export const websiteVisitors: RawTemplate = {
     const start = rng.int(0, 6);
     const months = MONTHS.slice(start, start + 6);
     const longMonths = MONTHS_LONG.slice(start, start + 6);
-    const fallAt = rng.int(1, 4); // index of the month that is lower than the one before
+    const fallAt = rng.int(1, 5); // index of the month that is lower than the one before
     const v: number[] = [rng.step(30, 60, 2)];
     for (let i = 1; i < 5; i++) v.push(i === fallAt ? v[i - 1] - rng.int(2, 6) : v[i - 1] + rng.int(3, 9));
-    let last = v[4] + rng.int(3, 9);
-    while ((v.reduce((s, x) => s + x, 0) + last) % 6 !== 0) last++;
+    let last = v[4] + (fallAt === 5 ? -rng.int(2, 6) : rng.int(3, 9));
+    while ((v.reduce((s, x) => s + x, 0) + last) % 6 !== 0) last += fallAt === 5 ? -1 : 1;
     v.push(last);
 
     const pairs = months.slice(1).map((m, i) => `${months[i]} to ${m}`);
-    const b1 = textOptions(rng, pairs[fallAt - 1], pairs.filter((_, i) => i !== fallAt - 1), 5, true);
+    const b1 = textOptions(rng, pairs[fallAt - 1], pairs.filter((_, i) => i !== fallAt - 1), 5, pairs);
 
     const avg = v.reduce((s, x) => s + x, 0) / 6;
     const b2 = numberOptions(rng, avg * 1000, [((v[0] + v[5]) / 2) * 1000, (v.reduce((s, x) => s + x, 0) / 5) * 1000, v[5] * 1000], (x) => num(x, 0));
@@ -298,7 +298,7 @@ export const productionSales: RawTemplate = {
     const start = rng.int(0, 7);
     const months = MONTHS.slice(start, start + 5);
     const longMonths = MONTHS_LONG.slice(start, start + 5);
-    const over = rng.int(1, 4);
+    const over = rng.int(0, 4);
     const made: number[] = [];
     const sold: number[] = [];
     for (let i = 0; i < 5; i++) {
@@ -308,7 +308,7 @@ export const productionSales: RawTemplate = {
     }
     const unit = rng.step(1500, 4000, 500);
 
-    const b1 = textOptions(rng, longMonths[over], longMonths.filter((_, i) => i !== over), 5, true);
+    const b1 = textOptions(rng, longMonths[over], longMonths.filter((_, i) => i !== over), 5, longMonths);
 
     const net = made.reduce((s, x) => s + x, 0) - sold.reduce((s, x) => s + x, 0);
     const b2 = numberOptions(rng, net, [net + (sold[over] - made[over]) * 2, made[0] - sold[0], net + 20], (v) => `${num(v, 0)} units`);
@@ -409,7 +409,7 @@ export const facultyIntake: RawTemplate = {
 
     const most = rows.reduce((m, r) => (r.women > m.women ? r : m));
     const highestP = rows.reduce((m, r) => (r.p > m.p ? r : m));
-    const b3 = textOptions(rng, most.f, faculties.filter((f) => f !== most.f), 5, true);
+    const b3 = textOptions(rng, most.f, faculties.filter((f) => f !== most.f), 5, faculties);
 
     const [a, b] = rng.sample(rows, 2);
     const right = ratio(a.n, b.n);
@@ -503,7 +503,7 @@ export const revenueCosts: RawTemplate = {
 
     const best = profit.indexOf(Math.max(...profit));
     const bestRev = rev.indexOf(Math.max(...rev));
-    const b2 = textOptions(rng, years[best], years.filter((_, i) => i !== best), 4, true);
+    const b2 = textOptions(rng, years[best], years.filter((_, i) => i !== best), 4, years);
 
     const growth = ((rev[3] - rev[0]) / rev[0]) * 100;
     const b3 = numberOptions(rng, Math.abs(growth), [Math.abs(((rev[3] - rev[0]) / rev[3]) * 100), Math.abs(growth) / 3, Math.abs(growth) + 10], (v) => pct(v));

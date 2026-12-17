@@ -5,6 +5,13 @@
   The interface is black and white, like a printed test booklet.
   Colour is reserved for charts (series-*) and answer status (answered, review, correct, wrong).
 */
+/* Small laptops, where the browser leaves little height for the test. */
+@custom-variant short {
+  @media (min-width: 1024px) and (max-height: 720px) {
+    @slot;
+  }
+}
+
 @theme {
   --font-sans: 'Public Sans Variable', 'Segoe UI', system-ui, sans-serif;
   --font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;

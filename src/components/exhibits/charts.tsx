@@ -214,15 +214,18 @@ export function LineChart({ categories, series, unit, valueSuffix = '' }: BarPro
           <g key={s.name}>
             <polyline points={s.values.map((v, i) => `${x(i)},${y(v)}`).join(' ')} fill="none" stroke={SERIES_COLORS[si]} strokeWidth="2" strokeLinejoin="round" />
             {s.values.map((v, i) => {
-              // With two series, the higher value is labelled above and the lower below.
+              // With two series, the higher value is labelled above and the lower below. With
+              // one, labels go above, except at a low point, where the line would cross them.
               const other = series.length > 1 ? series[1 - si]?.values[i] : undefined;
-              const above = other === undefined || v >= other;
+              const [before, after] = [s.values[i - 1] ?? v, s.values[i + 1] ?? v];
+              const low = Math.min(before, after) >= v && Math.max(before, after) > v && y(v) + 20 < m.t + ph;
+              const above = other === undefined ? !low : v >= other;
               return (
                 <g key={i}>
                   <circle cx={x(i)} cy={y(v)} r="4.5" fill={SERIES_COLORS[si]} stroke="#fff" strokeWidth="2">
                     <title>{`${s.name}, ${categories[i]}: ${fmt(v, valueSuffix)}`}</title>
                   </circle>
-                  <text x={x(i)} y={above ? y(v) - 10 : y(v) + 18} textAnchor="middle" fontSize="11" fontWeight="600" fill={TEXT} className="tabular">
+                  <text x={x(i)} y={above ? y(v) - 10 : y(v) + 18} textAnchor="middle" fontSize="11" fontWeight="600" fill={TEXT} stroke="#fff" strokeWidth="3" paintOrder="stroke" className="tabular">
                     {fmt(v, valueSuffix)}
                   </text>
                 </g>

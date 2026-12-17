@@ -42,7 +42,7 @@ export const sharePrices: RawTemplate = {
 
     const gaps = A.map((a, i) => Math.abs(a - B[i]));
     const big = gaps.indexOf(Math.max(...gaps));
-    const b3 = textOptions(rng, DAYS_LONG[big], DAYS_LONG.filter((_, i) => i !== big), 5, true);
+    const b3 = textOptions(rng, DAYS_LONG[big], DAYS_LONG.filter((_, i) => i !== big), 5, DAYS_LONG);
 
     const k = rng.step(100, 900, 50);
     const spend = k * B[2];
@@ -220,7 +220,7 @@ export const regionalSales: RawTemplate = {
     const inc = b.map((v, i) => v - a[i]);
     const best = inc.indexOf(Math.max(...inc));
     const bestPct = b.map((v, i) => (v - a[i]) / a[i]).reduce((m, v, i, arr) => (v > arr[m] ? i : m), 0);
-    const b2 = textOptions(rng, regions[best], regions.filter((_, i) => i !== best), 4, true);
+    const b2 = textOptions(rng, regions[best], regions.filter((_, i) => i !== best), 4, regions);
 
     const tch = ((tB - tA) / tA) * 100;
     const b3 = numberOptions(rng, Math.abs(tch), [Math.abs(((tB - tA) / tB) * 100), Math.abs(tB - tA)], (v) => pct(v));

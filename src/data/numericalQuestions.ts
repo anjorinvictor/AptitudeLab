@@ -83,5 +83,8 @@ export const numericalTemplates: GroupTemplate[] = [
   withTier(populationAge, 3),
 ];
 
+/** Short chart questions in the format of the last test. */
+export { quickTemplates } from './numerical/quick';
+
 /** Hand-written numerical sets. Empty for now; the templates above supply the questions. */
 export const numericalGroups: QuestionGroup[] = [];

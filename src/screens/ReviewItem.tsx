@@ -18,30 +18,43 @@ export function StatusBadge({ status }: { status: QuestionStatus }) {
   );
 }
 
+/** Shown for a wrong answer when the question has no note of its own for that option. */
+const WHY_WRONG: Partial<Record<Question['category'], string>> = {
+  verbal: 'The passage does not support this option. Compare it with the sentence quoted above.',
+  numerical: 'It does not match the result of the working above. Check each step against the data.',
+  abstract: 'It breaks at least one of the rules above.',
+};
+
 interface Props {
   number: number;
+  /** General knowledge: the topic, so a candidate can see what to revise. */
+  topic?: string;
   question: Question;
   given?: string;
   status: QuestionStatus;
 }
 
-export function ReviewItem({ number, question: q, given, status }: Props) {
+export function ReviewItem({ number, topic, question: q, given, status }: Props) {
   const correctOption = q.options.find((o) => o.id === q.answer)!;
   const givenOption = q.options.find((o) => o.id === given);
   const hasFigures = q.options.some((o) => o.figure);
-  const name = (o: { id: string; label: string }) => (q.category === 'verbal' ? o.label : hasFigures ? `Figure ${o.id}` : `${o.id}. ${o.label}`);
+  // Verbal and general knowledge answers are explained in words, without working.
+  const words = q.category === 'verbal' || q.category === 'general';
+  const whyWrong = given && (q.wrongAnswerNotes?.[given] ?? WHY_WRONG[q.category]);
+  const name = (o: { id: string; label: string }) => (q.statement ? o.label : hasFigures ? `Figure ${o.id}` : `${o.id}. ${o.label}`);
 
   return (
     <article className="print-break rounded-[10px] border border-line bg-paper" aria-labelledby={`rq-${q.id}`}>
       <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
         <h3 id={`rq-${q.id}`} className="text-[15px] font-semibold">
           Question {number}
+          {topic && <span className="font-normal text-muted">, {topic}</span>}
         </h3>
         <StatusBadge status={status} />
       </header>
 
-      <div className="px-6 py-5">
-        {q.category === 'verbal' ? (
+      <div className="px-4 py-5 sm:px-6">
+        {q.statement ? (
           <p className="font-serif text-[19px] leading-snug">{q.prompt}</p>
         ) : (
           <p className="text-[16.5px] leading-relaxed">{q.prompt}</p>
@@ -76,7 +89,7 @@ export function ReviewItem({ number, question: q, given, status }: Props) {
             }
             return (
               <li key={o.id} className={`flex items-center gap-3 rounded-[6px] border px-4 py-2.5 text-[15px] ${tone}`}>
-                {q.category !== 'verbal' && <span className="tabular w-4 font-semibold text-muted">{o.id}</span>}
+                {!q.statement && <span className="tabular w-4 font-semibold text-muted">{o.id}</span>}
                 <span className="tabular flex-1">{o.label}</span>
                 {tag && (
                   <span className={`flex items-center gap-1 text-[13px] font-semibold ${isAnswer ? 'text-answered' : 'text-wrong'}`}>
@@ -89,7 +102,7 @@ export function ReviewItem({ number, question: q, given, status }: Props) {
           })}
         </ul>
 
-        <dl className="mt-5 grid grid-cols-2 gap-4 text-[14.5px] sm:max-w-[560px]">
+        <dl className="mt-5 grid grid-cols-2 gap-4 text-[14.5px] sm:max-w-[640px]">
           <div>
             <dt className="text-muted">Your answer</dt>
             <dd className={`font-semibold ${status === 'correct' ? 'text-answered' : status === 'incorrect' ? 'text-wrong' : 'text-ink-soft'}`}>
@@ -104,14 +117,14 @@ export function ReviewItem({ number, question: q, given, status }: Props) {
 
         <section className="mt-6 rounded-[8px] bg-canvas px-5 py-4">
           <h4 className="text-[14px] font-semibold">
-            {q.category === 'verbal' ? `Why the answer is ${correctOption.label}` : q.category === 'abstract' ? 'The pattern' : 'Worked solution'}
+            {q.statement ? `Why the answer is ${correctOption.label}` : words ? 'Why this is the answer' : q.category === 'abstract' ? 'The pattern' : 'Worked solution'}
           </h4>
 
           {q.evidence && (
             <blockquote className="mt-3 border-l-[3px] border-ink pl-4 font-serif text-[16px] italic leading-relaxed text-ink-soft">“{q.evidence}”</blockquote>
           )}
 
-          {q.category === 'verbal' ? (
+          {words ? (
             <p className="mt-3 text-[15px] leading-relaxed">{q.explanation}</p>
           ) : (
             <>
@@ -136,10 +149,10 @@ export function ReviewItem({ number, question: q, given, status }: Props) {
             </>
           )}
 
-          {status === 'incorrect' && given && (
+          {status === 'incorrect' && whyWrong && (
             <p className="mt-4 border-t border-line pt-3 text-[15px] leading-relaxed">
               <span className="font-semibold text-wrong">Why {givenOption ? name(givenOption) : 'your answer'} is wrong: </span>
-              {q.wrongAnswerNotes?.[given] ?? 'It does not match the result of the working above. Check each step against the data.'}
+              {whyWrong}
             </p>
           )}
           {status === 'unanswered' && (

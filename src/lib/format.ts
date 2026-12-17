@@ -32,12 +32,13 @@ export function clock(ms: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${String(m).padStart(2, '0')}:${ss}`;
 }
 
-/** "12 min 05 s" for the results page. */
+/** "20 min", "12 min 05 s" or "40 s". */
 export function duration(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const m = Math.floor(total / 60);
   const s = total % 60;
   if (m === 0) return `${s} s`;
+  if (s === 0) return `${m} min`;
   return `${m} min ${String(s).padStart(2, '0')} s`;
 }
 
