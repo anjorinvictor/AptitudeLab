@@ -108,7 +108,7 @@ const ITEMS: Record<string, ReadingItem[]> = {
   ],
   'v-gas-safety': [
     ['How can a person find a leak at a joint?', 'By looking for bubbles in soapy water', ['By holding a flame near it', 'By switching on a light', 'By laying the cylinder on its side'], 'bubbles show that gas is escaping', 'Soapy water is brushed over the joint, and escaping gas forms bubbles.'],
-    ['What should be avoided if a leak is suspected?', 'Turning on a light', ['Opening the windows', 'Closing the cylinder valve', 'Opening the door'], 'avoid switching on lights or other electrical appliances', 'The other three are either advised or harmless.'],
+    ['What should be avoided if a leak is suspected?', 'Turning on a light', ['Opening the windows', 'Closing the cylinder valve', 'Opening the door'], 'avoid switching on lights or other electrical appliances', 'The other three are all things the passage tells users to do.'],
   ],
   'v-printing-service': [
     ['How much does a student pay to print a report of 200 pages?', '₦1,000', ['₦500', '₦3,000', '₦4,000'], 'Further pages cost ₦20 each', 'The first 150 pages are free. The other 50 cost 50 × ₦20 = ₦1,000.'],

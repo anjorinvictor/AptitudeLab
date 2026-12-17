@@ -374,7 +374,7 @@ export const readingMedium: QuestionGroup[] = [
     'When locusts gather',
     [
       'For most of its life, a desert locust is a shy insect that lives alone and does little harm. Heavy rain changes that. Plants spring up, locusts breed rapidly, and as the land dries again they are forced together on the remaining patches of green. Being crowded changes their behaviour and even their colour. They begin to move as a group.',
-      'A large swarm can contain billions of insects and eat as much in a day as tens of thousands of people. Once it is in the air, there is little that farmers can do. The best time to act is weeks earlier, when the young cannot yet fly and are packed into small areas. Countries that watch the desert for signs of rain and breeding therefore spend far less than those that wait.',
+      'A swarm that covers one square kilometre can hold tens of millions of insects and eat as much in a day as about 35,000 people. Once it is in the air, there is little that farmers can do. The best time to act is weeks earlier, when the young cannot yet fly and are packed into small areas. Countries that watch the desert for signs of rain and breeding therefore spend far less than those that wait.',
     ],
     [
       ['What causes locusts to form groups?', 'Crowding as food becomes scarce', ['A change in the wind', 'The arrival of farmers', 'A sudden fall in temperature'], 'as the land dries again they are forced together on the remaining patches of green', 'They gather when the green patches shrink, and crowding changes their behaviour.'],
@@ -404,7 +404,7 @@ export const readingMedium: QuestionGroup[] = [
     ],
     [
       ['Why did farmers in the tsetse belt use hoes?', 'They could not keep animals to pull ploughs', ['The soil was too hard for ploughs', 'Ploughs had not yet been invented', 'They preferred to work their land in small groups'], 'Farmers there relied on the hoe because they could not use the plough', 'Cattle and horses died of nagana, so there was nothing to pull a plough.'],
-      ['What is the second group of historians’ objection?', 'One cause cannot explain so much', ['The fly was not common in Africa', 'Nagana did not affect cattle', 'Settlements there were large and crowded'], 'Others warn against explaining too much by a single insect', 'They accept that the fly mattered but not that it explains everything.'],
+      ['What is the second group of historians’ objection?', 'One cause cannot explain so much', ['The fly was not common in Africa', 'Nagana did not affect cattle', 'The fly reached Africa only recently'], 'Others warn against explaining too much by a single insect', 'They accept that the fly mattered but not that it explains everything.'],
     ],
   ),
   read(
