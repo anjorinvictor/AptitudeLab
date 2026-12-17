@@ -137,7 +137,7 @@ export const economy = topic('Economy and organisations', [
   [3, 'What is a "bear market"?', 'A long fall in share prices', ['A long rise in share prices', 'A market for farm animals', 'A day when trading is closed'], 'A long rise is called a bull market.'],
   [3, 'At which meeting of 1944 were the IMF and the World Bank planned?', 'Bretton Woods', ['Yalta', 'Potsdam', 'Davos'], 'Delegates from 44 countries met in New Hampshire, in the United States.'],
   [3, 'What is the difference between a country’s exports and imports of goods called?', 'Balance of trade', ['Budget balance', 'Exchange rate', 'Reserve ratio'], 'It is one part of the balance of payments.'],
-  [3, 'Which agreement, in force since 2021, aims to create a single African market?', 'AfCFTA', ['NEPAD', 'AGOA', 'CFA'], 'It is the African Continental Free Trade Area, with its secretariat in Accra.'],
+  [3, 'Which agreement, under which trading began in January 2021, aims to create a single African market?', 'AfCFTA', ['NEPAD', 'AGOA', 'CFA'], 'It is the African Continental Free Trade Area, with its secretariat in Accra.'],
 ]);
 
 export const sport = topic('Sport', [

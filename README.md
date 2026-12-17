@@ -41,7 +41,7 @@ Single subjects come in Easy, Normal, Hard and Extreme. Mock tests come in Norma
 
 - 378 four-option reading questions on 189 short passages
 - 336 True, False or Cannot say statements on 84 passages
-- 884 general knowledge questions
+- 885 general knowledge questions
 - 56 quick chart templates and 26 data set templates
 - 35 abstract pattern families
 

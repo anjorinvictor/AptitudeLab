@@ -152,7 +152,7 @@ export const nigeriaGeography = topic('Nigeria: geography', [
 
 export const nigeriaGovernment = topic('Nigeria: government', [
   [1, 'How many states does Nigeria have?', '36', ['30', '34', '37'], 'There are 36 states and the Federal Capital Territory, Abuja.'],
-  [1, 'How many local government areas does Nigeria have?', '774', ['674', '744', '768'], 'They are listed in the 1999 Constitution.'],
+  [1, 'How many local government areas does Nigeria have?', '774', ['647', '704', '824'], 'The total of 774 includes the six area councils of the Federal Capital Territory.'],
   [1, 'How many geopolitical zones does Nigeria have?', 'Six', ['Four', 'Five', 'Eight'], 'North Central, North East, North West, South East, South South and South West.'],
   [1, 'Which arm of government makes laws?', 'The legislature', ['The executive', 'The judiciary', 'The civil service'], 'The executive carries out laws, and the judiciary interprets them.'],
   [1, 'Which body conducts presidential elections in Nigeria?', 'INEC', ['EFCC', 'ICPC', 'NIMC'], 'INEC is the Independent National Electoral Commission.'],
@@ -180,6 +180,7 @@ export const nigeriaGovernment = topic('Nigeria: government', [
   [2, 'By what majority can the National Assembly pass a bill that the President refuses to sign?', 'Two-thirds', ['A simple majority', 'Three-quarters', 'A unanimous vote'], 'Both chambers must reach two-thirds. This is called overriding a veto.'],
   [2, 'Who heads the judiciary in Nigeria?', 'The Chief Justice of Nigeria', ['The Attorney-General', 'The President of the Court of Appeal', 'The Minister of Justice'], 'The Attorney-General is a minister and belongs to the executive.'],
   [2, 'Which law, signed in 2021, reformed Nigeria’s oil and gas industry?', 'Petroleum Industry Act', ['Land Use Act', 'Nigerian Content Act', 'Minerals and Mining Act'], 'It turned the national oil corporation into a limited company.'],
+  [2, 'What did a change to Nigeria’s constitution, signed in December 2026, allow states to set up?', 'Their own police forces', ['Their own armed forces', 'Their own customs services', 'Their own supreme courts'], 'Until then, only the federal government could run a police force.'],
   [2, 'What does the NDLEA fight?', 'Trade in illegal drugs', ['Theft of crude oil', 'Fake medicines', 'Examination fraud'], 'It is the National Drug Law Enforcement Agency. Fake medicines are NAFDAC’s concern.'],
   [2, 'What is the aim of the "federal character" principle?', 'Fair representation of all parts of the country', ['Equal pay for all government workers', 'A single language in all schools', 'Free movement of goods between states'], 'It applies to appointments in government and public bodies.'],
   [2, 'What does Armed Forces Remembrance Day, on 15 January, mark?', 'The end of the civil war', ['The first military coup', 'The founding of the army', 'The return to civilian rule'], 'Biafra formally surrendered on 15 January 1970.'],
