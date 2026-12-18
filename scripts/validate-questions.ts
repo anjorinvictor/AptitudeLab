@@ -5,15 +5,21 @@
 // Templates: each one is built with many seeds at every level; every
 // generated question gets the same checks and must rebuild identically.
 // Tests: every test is built at every level it offers.
+// Practice: every topic found in those tests can fill a practice set of its own.
+// Timing: time is added to the right question and never passes the deadline.
 // Letters: no letter may be the right answer much more or less often than the others.
 
 import { verbalGroups } from '../src/data/verbalQuestions';
 import { comprehensionGroups } from '../src/data/comprehensionQuestions';
 import { generalGroups } from '../src/data/generalQuestions';
-import { numericalGroups, numericalTemplates, quickTemplates } from '../src/data/numericalQuestions';
+import { hardQuickTemplates, numericalGroups, numericalTemplates, quickTemplates } from '../src/data/numericalQuestions';
 import { abstractGroups, abstractTemplates } from '../src/data/abstractQuestions';
-import { TESTS, sectionShape } from '../src/data/assessments';
+import { PRACTICE_QUESTIONS, TESTS, sectionShape, testFor } from '../src/data/assessments';
+import { catchUp, finishSection, moveTo, newAttempt } from '../src/lib/attempt';
 import { planSection, resolveItems, seenIds } from '../src/lib/engine';
+import { historyEntry, rankHistory, timeReview, topicResults } from '../src/lib/results';
+import { score } from '../src/lib/engine';
+import { topicOf } from '../src/lib/topics';
 import type { Question, QuestionGroup, Tier } from '../src/types';
 
 const SEEDS = Number(process.env.SEEDS ?? 300);
@@ -59,8 +65,11 @@ class Letters {
   }
   check(where: string, low: number, high: number) {
     for (const [letter, even] of this.even) {
-      const share = (this.right.get(letter) ?? 0) / even;
-      if (even >= 20 && (share < low || share > high)) fail(`${where}: ${letter} is right ${share.toFixed(2)} times as often as it should be`);
+      const right = this.right.get(letter) ?? 0;
+      const share = right / even;
+      // Small samples wander, so the gap must also be too wide to be chance.
+      const chance = 4 * Math.sqrt(even);
+      if (even >= 20 && (share < low || share > high) && Math.abs(right - even) > chance) fail(`${where}: ${letter} is right ${share.toFixed(2)} times as often as it should be`);
     }
   }
 }
@@ -115,10 +124,10 @@ if (process.env.LONGEST) {
 
 const templateIds = new Set<string>();
 let generated = 0;
-for (const t of [...numericalTemplates, ...quickTemplates, ...abstractTemplates]) {
+for (const t of [...numericalTemplates, ...quickTemplates, ...hardQuickTemplates, ...abstractTemplates]) {
   if (templateIds.has(t.id)) fail(`duplicate template id ${t.id}`);
   templateIds.add(t.id);
-  const quick = quickTemplates.includes(t);
+  const quick = quickTemplates.includes(t) || hardQuickTemplates.includes(t);
   let failures = 0;
   // Data sets ask their questions in a fixed order, so each one can be followed on its own.
   const letters = new Map<number, Letters>();
@@ -149,13 +158,15 @@ for (const t of [...numericalTemplates, ...quickTemplates, ...abstractTemplates]
 
 /* ------------------------------ Whole tests ------------------------------ */
 
+let practised = 0;
 for (const t of TESTS) {
   for (const d of t.levels) {
     const letters = new Map(t.sections.map((s) => [s.bank, new Letters()]));
     // Each round remembers what the last ones showed, like someone practising several times.
     const seen = new Map<string, number>();
+    const topics = t.sections.map(() => new Set<string>());
     for (let round = 0; round < 20; round++) {
-      for (const s of t.sections) {
+      for (const [si, s] of t.sections.entries()) {
         const where = `${t.id}/${d}/${s.bank}`;
         const refs = planSection(s, d, seen);
         const items = resolveItems(s, d, refs);
@@ -164,13 +175,57 @@ for (const t of TESTS) {
         const qids = items.map((it) => it.question.id);
         if (new Set(qids).size !== qids.length) fail(`${where}: the same question twice in one test`);
         items.forEach((it) => checkQuestion(it.question));
+        items.forEach((it) => topics[si].add(topicOf(it.question, it.group)));
         if (s.bank !== 'statements') items.forEach((it) => letters.get(s.bank)!.add(it.question));
         if (JSON.stringify(resolveItems(s, d, refs)) !== JSON.stringify(items)) fail(`${where}: a refresh would change the questions`);
         for (const id of seenIds(refs)) seen.set(id, seen.size);
       }
     }
     letters.forEach((l, bank) => l.check(`${t.id}/${d}/${bank}`, 0.65, 1.5));
+
+    topics.forEach((set, section) => {
+      const all = [...set];
+      for (const chosen of [...all.map((x) => [x]), all.slice(0, 3)]) {
+        const where = `practice ${t.id}/${d}/${chosen.join(' + ')}`;
+        const s = testFor({ testId: t.id, difficulty: d, practice: { section, topics: chosen } }).sections[0];
+        const items = resolveItems(s, d, planSection(s, d, seen));
+        practised++;
+        if (items.length !== PRACTICE_QUESTIONS) fail(`${where}: ${items.length} questions`);
+        if (new Set(items.map((it) => it.question.id)).size !== items.length) fail(`${where}: the same question twice`);
+        const on = items.map((it) => topicOf(it.question, it.group)).filter((x) => chosen.includes(x));
+        // True / False / Cannot say sets keep whole passages, so the answers stay mixed.
+        if (s.bank === 'statements' ? on.length === 0 : on.length !== items.length) fail(`${where}: ${items.length - on.length} questions off the topic`);
+        if (s.bank !== 'statements' && new Set(on).size !== chosen.length) fail(`${where}: only ${new Set(on).size} of ${chosen.length} topics used`);
+        const [full, set10] = [sectionShape(t.sections[section], d), sectionShape(s, d)];
+        if (Math.abs(full.durationMs / full.questionCount - set10.durationMs / set10.questionCount) > 1) fail(`${where}: a different pace from the test`);
+      }
+    });
   }
+}
+
+/* ------------------------------ Timing, weak topics and history ------------------------------ */
+
+{
+  const check = (ok: boolean, what: string) => ok || fail(`results: ${what}`);
+  let a = newAttempt('last-general', 'normal', 'Test', new Map());
+  const t0 = a.sections[0].startedAt;
+  const items = resolveItems(testFor(a).sections[0], a.difficulty, a.sections[0].groupRefs);
+  a = moveTo(a, 1, t0 + 10_000);
+  a = moveTo(a, 0, t0 + 15_000);
+  a = moveTo(a, 2, t0 + 18_000);
+  a = { ...a, sections: [{ ...a.sections[0], answers: { [items[0].question.id]: items[0].question.answer } }] };
+  const done = catchUp(finishSection(a, t0 + 20_000, false), t0 + 20_000);
+  check(JSON.stringify(done.sections[0].spent) === '[13000,5000,2000]', `time noted as ${JSON.stringify(done.sections[0].spent)}`);
+  const marks = score(items, done.sections[0].answers);
+  const time = timeReview(items, done.sections[0], marks.statusById)!;
+  check(time.notReached === items.length - 3 && time.targetMs === 45_000 && Math.round(time.averageMs) === 6667, 'time review');
+  check(topicResults(items, marks.statusById, done.sections[0].spent).reduce((n, r) => n + r.total, 0) === 3, 'questions never opened count as missed');
+  const entry = historyEntry(done, [items]);
+  check(entry.correct === 1 && entry.total === 20 && entry.usedMs === 20_000 && entry.allowedMs === 900_000, 'history entry');
+  check(rankHistory([{ ...entry, id: 'slow', usedMs: 30_000 }, { ...entry, id: 'low', correct: 0 }, entry]).map((e) => e.id).join() === `${entry.id},slow,low`, 'history order');
+  // Left open past the deadline: the last question gets only the time that was left.
+  const late = catchUp(a, t0 + 5_000_000);
+  check(late.status === 'submitted' && late.sections[0].spent!.reduce((n, x) => n + x, 0) === 900_000, 'time past the deadline');
 }
 
 /* ------------------------------ Report ------------------------------ */
@@ -187,8 +242,9 @@ console.log(`  General knowledge:       ${general.length} (${byTier(generalGroup
 console.log('Templates, each with endless versions (easy / medium / hard)');
 console.log(`  Data sets:       ${numericalTemplates.length} (${templatesByTier(numericalTemplates)})`);
 console.log(`  Quick charts:    ${quickTemplates.length}, each at all three levels`);
+console.log(`  Harder charts:   ${hardQuickTemplates.length}, for Hard and Extreme`);
 console.log(`  Abstract:        ${abstractTemplates.length} (${templatesByTier(abstractTemplates)})`);
-console.log(`Generated and checked: ${generated} questions`);
+console.log(`Generated and checked: ${generated} questions, and ${practised} practice sets`);
 if (errors.length) {
   console.error(`\n${errors.length} problem(s):`);
   for (const e of errors.slice(0, 60)) console.error(`  - ${e}`);

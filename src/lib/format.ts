@@ -1,9 +1,13 @@
 // Number formatting used by question templates and the results screen.
 
-/** Rounds to dp decimal places without floating-point noise (e.g. 1.005 -> 1.01). */
+/**
+ * Rounds to dp decimal places, halves away from zero, without floating-point
+ * noise: 1.005 -> 1.01 and 61.15 -> 61.2, as a person rounding by hand would.
+ */
 export function round(value: number, dp = 0): number {
   const f = 10 ** dp;
-  return Math.round((value + Number.EPSILON) * f) / f;
+  const scaled = Number((Math.abs(value) * f).toPrecision(15));
+  return (Math.sign(value) * Math.round(scaled)) / f;
 }
 
 /** 1234567.5 -> "1,234,567.5". Trailing zeros are dropped unless fixed is set. */

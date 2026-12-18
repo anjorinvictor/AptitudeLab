@@ -38,13 +38,14 @@ interface Props {
   onBack: () => void;
   onChoose: (id: TestId) => void;
   onHome: () => void;
+  onScores: () => void;
 }
 
-export function SubjectScreen({ track, onBack, onChoose, onHome }: Props) {
+export function SubjectScreen({ track, onBack, onChoose, onHome, onScores }: Props) {
   const t = trackById(track);
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} onScores={onScores} />
       <main className="mx-auto w-full max-w-[880px] flex-1 px-4 sm:px-8 py-8 sm:py-14">
         <button type="button" onClick={onBack} className="btn btn-ghost btn-sm -ml-3 text-ink-soft">
           <ArrowLeft className="size-4" aria-hidden /> Change test

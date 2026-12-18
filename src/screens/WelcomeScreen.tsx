@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { TRACKS, testShape, testsIn } from '../data/assessments';
 import { SiteFooter, TopBar } from '../components/Brand';
 import { ChoiceCard } from '../components/ChoiceCard';
+import { TestCountdown } from '../components/TestCountdown';
 import { duration } from '../lib/format';
 import type { Track } from '../types';
 
@@ -20,9 +21,10 @@ interface Props {
   onNameChange: (name: string) => void;
   onChoose: (track: Track) => void;
   onHome: () => void;
+  onScores: () => void;
 }
 
-export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
+export function WelcomeScreen({ name, onNameChange, onChoose, onHome, onScores }: Props) {
   const [error, setError] = useState('');
   const input = useRef<HTMLInputElement>(null);
 
@@ -37,7 +39,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} onScores={onScores} />
       {/* Laptops: introduction and steps on the left, form on the right. Phones: the form comes before the steps. */}
       <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 content-start gap-x-12 gap-y-8 px-4 sm:px-8 py-8 sm:py-14 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:grid-rows-[auto_1fr] lg:gap-y-10 lg:py-20">
         <section className="max-w-[460px]">
@@ -46,6 +48,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
             Timed practice for your aptitude test. Work in the style of the Dragnet past questions, in the format of the last test, or sit a full mock with
             three sections. Every test is different, and nothing is deducted for a wrong answer.
           </p>
+          <TestCountdown />
         </section>
 
         <section className="order-last max-w-[460px] border-t border-line pt-8 lg:order-none lg:col-start-1 lg:row-start-2" aria-label="How it works">
@@ -55,7 +58,7 @@ export function WelcomeScreen({ name, onNameChange, onChoose, onHome }: Props) {
               ['Choose a test and a subject', 'Dragnet past-question style, last test format, or a full mock.'],
               ['Choose a difficulty', 'From Easy to Extreme. Mock tests start at Normal.'],
               ['Answer against the clock', 'The test submits itself when time runs out.'],
-              ['Review every answer', 'See the correct answer and the reason for it.'],
+              ['Work on your weak areas', 'See why each answer is right, where your time went, and practise the topics you missed.'],
             ].map(([title, body], i) => (
               <li key={title} className="flex gap-4">
                 <span className="tabular flex size-7 shrink-0 items-center justify-center rounded-full border border-ink text-[13px] font-semibold">{i + 1}</span>

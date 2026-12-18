@@ -141,6 +141,8 @@ export interface Question {
   sequence?: (Figure | null)[];
   /** Why a particular wrong option is wrong. Keyed by option id. */
   wrongAnswerNotes?: Partial<Record<OptionId, string>>;
+  /** The skill it tests, e.g. "Percentage change". Where it is not set, lib/topics works it out. */
+  topic?: string;
   provenance: Provenance;
 }
 
@@ -204,6 +206,10 @@ export interface SectionConfig {
   questionCount: number;
   /** Short description of the questions, e.g. "Short passages, four options". */
   format: string;
+  /** Practice sets: only questions on these topics. */
+  topics?: string[];
+  /** Practice sets: the count and time are used as they are, at every difficulty. */
+  exact?: boolean;
 }
 
 export interface TestConfig {
@@ -236,6 +242,16 @@ export interface SectionAttempt {
   currentIndex: number;
   submittedAt?: number;
   autoSubmitted?: boolean;
+  /** Milliseconds spent on each question, by position. Missing on attempts started before timing was added. */
+  spent?: number[];
+  /** When the question on screen was opened. */
+  openedAt?: number;
+}
+
+/** A short set on a candidate's weak topics, taken from one section of the test they just sat. */
+export interface Practice {
+  section: number;
+  topics: string[];
 }
 
 export interface Attempt {
@@ -247,6 +263,9 @@ export interface Attempt {
   /** Index of the section being answered. */
   current: number;
   status: 'in-progress' | 'submitted';
+  practice?: Practice;
+  /** Set once the result is in the score history, so clearing the history is never undone by a refresh. */
+  recorded?: boolean;
 }
 
 /** A question placed in a test, with the group it belongs to. */

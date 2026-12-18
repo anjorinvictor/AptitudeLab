@@ -1,29 +1,32 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { LogoMark } from './components/Brand';
 import { DesktopGate } from './components/DesktopGate';
-import { testById } from './data/assessments';
-import { catchUp, finishSection, newAttempt } from './lib/attempt';
+import { testFor } from './data/assessments';
+import { catchUp, finishSection, moveTo, newAttempt } from './lib/attempt';
 import { resolveItems, seenIds } from './lib/engine';
-import { addSeen, loadAttempt, loadName, loadSeen, saveAttempt, saveName } from './lib/storage';
+import { historyEntry } from './lib/results';
+import { addSeen, addToHistory, loadAttempt, loadName, loadSeen, saveAttempt, saveName } from './lib/storage';
 import { AssessmentScreen } from './screens/AssessmentScreen';
 import { DifficultyScreen } from './screens/DifficultyScreen';
+import { HistoryScreen } from './screens/HistoryScreen';
 import { InstructionsScreen } from './screens/InstructionsScreen';
 import { ResultsScreen } from './screens/ResultsScreen';
 import { SubjectScreen } from './screens/SubjectScreen';
 import { SubmittedScreen } from './screens/SubmittedScreen';
 import { WelcomeScreen } from './screens/WelcomeScreen';
-import type { Attempt, Difficulty, SectionAttempt, TestId, Track } from './types';
+import type { Attempt, Difficulty, Practice, SectionAttempt, TestId, Track } from './types';
 
-/** The steps before a test starts. Each has its own entry in the browser history. */
+/** The pages outside a test. Each has its own entry in the browser history. */
 type Step =
   | { name: 'welcome' }
   | { name: 'subject'; track: Track }
   | { name: 'difficulty'; testId: TestId; difficulty?: Difficulty }
-  | { name: 'instructions'; testId: TestId; difficulty: Difficulty };
+  | { name: 'instructions'; testId: TestId; difficulty: Difficulty }
+  | { name: 'history' };
 
 type View =
   | Step
-  | { name: 'preparing'; testId: TestId; difficulty: Difficulty; error?: string }
+  | { name: 'preparing'; testId: TestId; difficulty: Difficulty; practice?: Practice; error?: string }
   | { name: 'test' }
   | { name: 'submitted' }
   | { name: 'results' };
@@ -33,8 +36,12 @@ const WELCOME: Step = { name: 'welcome' };
 /** The step stored in a browser history entry, if it holds one. */
 function savedStep(state: unknown): Step | null {
   const step = (state as { step?: Step } | null)?.step;
-  return step && ['welcome', 'subject', 'difficulty', 'instructions'].includes(step.name) ? step : null;
+  return step && ['welcome', 'subject', 'difficulty', 'instructions', 'history'].includes(step.name) ? step : null;
 }
+
+/** The history entry of a results page, so Back from the score history returns to it. */
+const RESULTS_ENTRY = { results: true };
+const isResultsEntry = (state: unknown) => (state as { results?: boolean } | null)?.results === true;
 
 /** Restores a saved attempt. Any section whose time ran out while the page was closed is finished. */
 function restore(): Attempt | null {
@@ -74,7 +81,7 @@ export default function App() {
     const onPop = (e: PopStateEvent) => {
       // Back never leaves a test that is running.
       if (testing) window.history.pushState({}, '');
-      else setView(savedStep(e.state) ?? WELCOME);
+      else setView(savedStep(e.state) ?? (isResultsEntry(e.state) ? { name: 'results' } : WELCOME));
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
@@ -88,13 +95,18 @@ export default function App() {
   const goHome = () => {
     if (view.name !== 'welcome') go(WELCOME);
   };
+  const showScores = () => {
+    // From the results page, mark its entry so Back comes back to it.
+    if (view.name === 'results') window.history.replaceState(RESULTS_ENTRY, '');
+    go({ name: 'history' });
+  };
 
   /* ------------------------------ Taking a test ------------------------------ */
 
   // Rebuild the questions only when a different attempt starts.
   const attemptKey = attempt?.id;
   const sections = useMemo(
-    () => (attempt ? testById(attempt.testId).sections.map((s, i) => resolveItems(s, attempt.difficulty, attempt.sections[i].groupRefs)) : []),
+    () => (attempt ? testFor(attempt).sections.map((s, i) => resolveItems(s, attempt.difficulty, attempt.sections[i].groupRefs)) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [attemptKey],
   );
@@ -104,7 +116,7 @@ export default function App() {
     if (view.name !== 'preparing' || view.error) return;
     const timer = window.setTimeout(() => {
       try {
-        const next = newAttempt(testById(view.testId), view.difficulty, name.trim(), loadSeen());
+        const next = newAttempt(view.testId, view.difficulty, name.trim(), loadSeen(), view.practice);
         addSeen(next.sections.flatMap((s) => seenIds(s.groupRefs)));
         setAttempt(next);
         setView({ name: 'test' });
@@ -116,12 +128,19 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [view, name]);
 
-  // The last section has ended.
+  // The last section has ended. Practice sets go straight to their results.
   useEffect(() => {
     if (view.name === 'test' && attempt?.status === 'submitted') {
-      setView(testById(attempt.testId).track === 'dragnet' ? { name: 'results' } : { name: 'submitted' });
+      setView(attempt.practice || testFor(attempt).track === 'dragnet' ? { name: 'results' } : { name: 'submitted' });
     }
   }, [view.name, attempt]);
+
+  // Keep the score in the history once. Practice sets are not kept.
+  useEffect(() => {
+    if (attempt?.status !== 'submitted' || attempt.recorded) return;
+    if (!attempt.practice) addToHistory(historyEntry(attempt, sections));
+    setAttempt({ ...attempt, recorded: true });
+  }, [attempt, sections]);
 
   /** Changes the section being answered. A finished test never changes. */
   const update = useCallback((fn: (s: SectionAttempt) => Partial<SectionAttempt>) => {
@@ -129,7 +148,10 @@ export default function App() {
   }, []);
   const onAnswer = useCallback((qid: string, oid: string) => update((s) => ({ answers: { ...s.answers, [qid]: oid } })), [update]);
   const onToggleFlag = useCallback((qid: string) => update((s) => ({ flagged: s.flagged.includes(qid) ? s.flagged.filter((x) => x !== qid) : [...s.flagged, qid] })), [update]);
-  const onGo = useCallback((i: number) => update(() => ({ currentIndex: Math.max(0, i) })), [update]);
+  const onGo = useCallback(
+    (i: number) => setAttempt((a) => a && moveTo(a, Math.min(i, (sections[a.current]?.length ?? 1) - 1), Date.now())),
+    [sections],
+  );
   const onFinish = useCallback((auto: boolean) => {
     const now = Date.now();
     setAttempt((a) => a && catchUp(finishSection(a, now, auto), now));
@@ -137,9 +159,11 @@ export default function App() {
 
   switch (view.name) {
     case 'welcome':
-      return <WelcomeScreen name={name} onNameChange={setName} onChoose={(track) => go({ name: 'subject', track })} onHome={goHome} />;
+      return <WelcomeScreen name={name} onNameChange={setName} onChoose={(track) => go({ name: 'subject', track })} onHome={goHome} onScores={showScores} />;
     case 'subject':
-      return <SubjectScreen track={view.track} onBack={goBack} onChoose={(testId) => go({ name: 'difficulty', testId })} onHome={goHome} />;
+      return <SubjectScreen track={view.track} onBack={goBack} onChoose={(testId) => go({ name: 'difficulty', testId })} onHome={goHome} onScores={showScores} />;
+    case 'history':
+      return <HistoryScreen onBack={goBack} onHome={goHome} />;
     case 'difficulty':
       return (
         <DifficultyScreen
@@ -153,6 +177,7 @@ export default function App() {
             go({ name: 'instructions', testId: view.testId, difficulty });
           }}
           onHome={goHome}
+          onScores={showScores}
         />
       );
     case 'instructions':
@@ -167,6 +192,7 @@ export default function App() {
               setView({ name: 'preparing', testId: view.testId, difficulty: view.difficulty });
             }}
             onHome={goHome}
+            onScores={showScores}
           />
         </DesktopGate>
       );
@@ -204,9 +230,11 @@ export default function App() {
         <ResultsScreen
           attempt={attempt}
           sections={sections}
-          onRetake={() => setView({ name: 'preparing', testId: attempt.testId, difficulty: attempt.difficulty })}
+          onRetake={() => setView({ name: 'preparing', testId: attempt.testId, difficulty: attempt.difficulty, practice: attempt.practice })}
+          onPractise={(practice) => setView({ name: 'preparing', testId: attempt.testId, difficulty: attempt.difficulty, practice })}
           onChooseAnother={leaveResults}
           onHome={leaveResults}
+          onScores={showScores}
         />
       );
   }

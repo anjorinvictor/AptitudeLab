@@ -11,15 +11,16 @@ interface Props {
   onBack: () => void;
   onContinue: (d: Difficulty) => void;
   onHome: () => void;
+  onScores: () => void;
 }
 
-export function DifficultyScreen({ testId, initial = 'normal', onBack, onContinue, onHome }: Props) {
+export function DifficultyScreen({ testId, initial = 'normal', onBack, onContinue, onHome, onScores }: Props) {
   const test = testById(testId);
   const [picked, setPicked] = useState<Difficulty>(initial);
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} onScores={onScores} />
       <main className="mx-auto w-full max-w-[880px] flex-1 px-4 sm:px-8 py-8 sm:py-14">
         <button type="button" onClick={onBack} className="btn btn-ghost btn-sm -ml-3 text-ink-soft">
           <ArrowLeft className="size-4" aria-hidden /> {test.track === 'mock' ? 'Change mock test' : 'Change subject'}

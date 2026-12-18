@@ -1,6 +1,6 @@
 import { Calculator as CalculatorIcon, ChevronLeft, ChevronRight, Flag, LayoutGrid, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LEVEL_LABEL, testById } from '../data/assessments';
+import { LEVEL_LABEL, testFor } from '../data/assessments';
 import { Brand, LogoMark } from '../components/Brand';
 import { Calculator } from '../components/Calculator';
 import { Dialog } from '../components/Dialog';
@@ -34,7 +34,7 @@ const ONE_MIN = 60_000;
  */
 export function AssessmentScreen({ attempt, items, onAnswer, onToggleFlag, onGo, onFinish }: Props) {
   const now = useNow(250);
-  const test = testById(attempt.testId);
+  const test = testFor(attempt);
   const section = attempt.sections[attempt.current];
   const { category, title } = test.sections[attempt.current];
   const nextTitle = test.sections[attempt.current + 1]?.title;

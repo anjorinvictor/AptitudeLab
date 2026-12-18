@@ -1,19 +1,21 @@
 // Builds test sections from the question bank, rebuilds them from a saved
 // attempt, and marks them.
 
-import type { Difficulty, GroupRef, GroupTemplate, Question, QuestionGroup, QuestionStatus, SectionConfig, TestItem, Tier } from '../types';
+import type { Bank, Difficulty, GroupRef, GroupTemplate, Question, QuestionGroup, QuestionStatus, SectionConfig, TestItem, Tier } from '../types';
 import { verbalGroups } from '../data/verbalQuestions';
 import { comprehensionGroups } from '../data/comprehensionQuestions';
 import { generalGroups } from '../data/generalQuestions';
-import { numericalGroups, numericalTemplates, quickTemplates } from '../data/numericalQuestions';
+import { hardQuickTemplates, numericalGroups, numericalTemplates, quickTemplates } from '../data/numericalQuestions';
 import { abstractGroups, abstractTemplates } from '../data/abstractQuestions';
 import { sectionShape } from '../data/assessments';
+import { figureTopic } from '../data/topicNames';
 import { LETTERS } from './format';
 import { createRng, newSeed, type Rng } from './rng';
 import type { Seen } from './storage';
+import { topicOf } from './topics';
 
 const GROUP_BY_ID = new Map([...verbalGroups, ...comprehensionGroups, ...generalGroups, ...numericalGroups, ...abstractGroups].map((g) => [g.id, g]));
-const TEMPLATE_BY_ID = new Map([...numericalTemplates, ...quickTemplates, ...abstractTemplates].map((t) => [t.id, t]));
+const TEMPLATE_BY_ID = new Map([...numericalTemplates, ...quickTemplates, ...hardQuickTemplates, ...abstractTemplates].map((t) => [t.id, t]));
 
 const TIERS: Tier[] = [1, 2, 3];
 
@@ -41,6 +43,7 @@ const buildTier = (d: Difficulty): Tier => (d === 'easy' ? 1 : d === 'normal' ? 
 export function planSection(section: SectionConfig, difficulty: Difficulty, seen: Seen): GroupRef[] {
   const { questionCount } = sectionShape(section, difficulty);
   const rng = createRng(newSeed());
+  if (section.topics?.length) return planPractice(rng, section.bank, section.topics, questionCount, difficulty, seen);
   switch (section.bank) {
     case 'statements':
       return planStatements(rng, questionCount, difficulty, seen);
@@ -127,7 +130,10 @@ function planComprehension(rng: Rng, count: number, difficulty: Difficulty, seen
   return scatter(rng, all, (x) => x.g.id, 6).map(({ g, i }) => ({ kind: 'static', groupId: g.id, pick: [i], seed: newSeed() }));
 }
 
-/** Short chart questions, one or two per chart. Hard tests add some from the longer data sets. */
+/**
+ * Short chart questions, one or two per chart. Hard tests add some from the
+ * longer data sets, and multi-step questions on the same kinds of chart.
+ */
 function planQuick(rng: Rng, count: number, difficulty: Difficulty): GroupRef[] {
   const refs: GroupRef[] = [];
   const want = split(count, MIX[difficulty]);
@@ -141,6 +147,17 @@ function planQuick(rng: Rng, count: number, difficulty: Difficulty): GroupRef[] 
       const pick = rng.sample(group.questions.map((_, j) => j), 2).sort((a, b) => a - b);
       refs.push({ ...ref, pick });
       want[tier - 1] -= 2;
+    }
+
+    // Multi-step questions: about 3 in 10 at Hard and 4 in 10 at Extreme, in place of the hardest quick ones.
+    const nextHard = bag(rng, hardQuickTemplates);
+    for (let left = Math.round(count * (difficulty === 'hard' ? 0.3 : 0.4)); left > 0; ) {
+      const n = left > 1 && rng.chance(0.5) ? 2 : 1;
+      refs.push({ ...templateRef(nextHard(), 3).ref, pick: n === 2 ? [0, 1] : [0] });
+      const fromHardest = Math.min(n, Math.max(0, want[2]));
+      want[2] -= fromHardest;
+      want[1] -= n - fromHardest;
+      left -= n;
     }
   }
 
@@ -176,6 +193,165 @@ function planMixedFigures(rng: Rng, count: number, difficulty: Difficulty): Grou
     return Array.from({ length: want[t] }, () => templateRef(next(), tier).ref);
   });
   return rng.shuffle(refs);
+}
+
+/* ------------------------------ Practice sets ------------------------------ */
+
+/**
+ * A short set on chosen topics, at the level of the test they came from.
+ * Fixed questions are filtered; generated ones are built until enough match.
+ * The questions are shared between the topics as evenly as the bank allows.
+ */
+function planPractice(rng: Rng, bank: Bank, topics: string[], count: number, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const level = buildTier(difficulty);
+  switch (bank) {
+    case 'statements':
+      return practicePassages(rng, topics, count, difficulty, seen);
+    case 'comprehension':
+      return practiceSingles(rng, comprehensionGroups, topics, count, difficulty, seen, 6);
+    case 'general':
+      return practiceSingles(rng, generalGroups, topics, count, difficulty, seen, 1);
+    case 'quick': {
+      const nextQuick = bag(rng, quickTemplates);
+      const nextHard = bag(rng, hardQuickTemplates);
+      const hardShare = difficulty === 'hard' ? 0.3 : difficulty === 'extreme' ? 0.4 : 0;
+      const draw = () => (rng.chance(hardShare) ? { t: nextHard(), tier: 3 as Tier } : { t: nextQuick(), tier: drawTier(rng, MIX[difficulty]) });
+      return practiceBuilt([draw], topics, count, 600);
+    }
+    case 'sets': {
+      const tier = TIER_ORDER[difficulty].find((t) => numericalTemplates.some((x) => x.tier === t))!;
+      const own = bag(rng, numericalTemplates.filter((x) => x.tier === tier));
+      const any = bag(rng, numericalTemplates);
+      return practiceBuilt([() => ({ t: own(), tier: level }), () => ({ t: any(), tier: level })], topics, count, 150);
+    }
+    case 'figures':
+    case 'mixed-figures': {
+      const families = abstractTemplates.filter((t) => topics.includes(figureTopic(t.id)));
+      if (!families.length) return [];
+      if (bank === 'figures') {
+        const tier = TIER_ORDER[difficulty].find((t) => families.some((x) => x.tier === t))!;
+        const own = bag(rng, families.filter((x) => x.tier === tier));
+        return practiceBuilt([() => ({ t: own(), tier: level })], topics, count, 120);
+      }
+      const inMix = families.filter((t) => MIX[difficulty][t.tier - 1] > 0);
+      const next = bag(rng, inMix.length ? inMix : families);
+      return practiceBuilt([() => { const t = next(); return { t, tier: t.tier }; }], topics, count, 120);
+    }
+  }
+}
+
+/** How many questions each topic should get: as equal as possible, earlier topics first. */
+function shares(topics: string[], count: number): Map<string, number> {
+  return new Map(topics.map((t, i) => [t, Math.floor(count / topics.length) + (i < count % topics.length ? 1 : 0)]));
+}
+
+/** A tier drawn at random in the proportions of a test's mix. */
+function drawTier(rng: Rng, mix: [number, number, number]): Tier {
+  let r = rng.next();
+  for (const t of TIERS) {
+    r -= mix[t - 1];
+    if (r < 0) return t;
+  }
+  return 3;
+}
+
+/**
+ * Builds groups from templates until enough of their questions are on the
+ * topics: first keeping to each topic's share, then letting any topic fill
+ * what is left. Each draw is tried in turn, the preferred one first. A topic
+ * only a few templates ask about is finished from those that gave a match.
+ */
+function practiceBuilt(draws: (() => { t: GroupTemplate; tier: Tier })[], topics: string[], count: number, budget: number): GroupRef[] {
+  const left = shares(topics, count);
+  const refs: GroupRef[] = [];
+  const matched: { t: GroupTemplate; tier: Tier }[] = [];
+  let total = 0;
+  const run = (draw: () => { t: GroupTemplate; tier: Tier }, strict: boolean, builds: number) => {
+    for (let b = 0; total < count && b < builds; b++) {
+      const { t, tier } = draw();
+      const seed = newSeed();
+      let group: QuestionGroup;
+      try {
+        group = t.build(seed, tier);
+      } catch {
+        continue;
+      }
+      const pick: number[] = [];
+      group.questions.forEach((q, i) => {
+        const topic = topicOf(q, group);
+        if (total + pick.length >= count || !left.has(topic) || (strict && left.get(topic)! <= 0)) return;
+        left.set(topic, left.get(topic)! - 1);
+        pick.push(i);
+      });
+      if (pick.length) {
+        refs.push({ kind: 'template', templateId: t.id, seed, tier, pick });
+        matched.push({ t, tier });
+        total += pick.length;
+      }
+    }
+  };
+  for (const draw of draws) run(draw, true, budget);
+  for (const draw of draws) run(draw, false, Math.ceil(budget / 3));
+  let next = 0;
+  if (matched.length) run(() => matched[next++ % matched.length], false, budget);
+  return refs;
+}
+
+/**
+ * Single questions from fixed passages or general knowledge: unseen first, in
+ * the levels the test mixes, each topic's share first, and one question per
+ * passage where possible, kept `gap` places apart.
+ */
+function practiceSingles(rng: Rng, groups: QuestionGroup[], topics: string[], count: number, difficulty: Difficulty, seen: Seen, gap: number): GroupRef[] {
+  const mix = MIX[difficulty];
+  const pool = groups
+    .flatMap((g) =>
+      g.questions.flatMap((q, i) => {
+        const topic = topicOf(q, g);
+        if (!topics.includes(topic)) return [];
+        // A random key weighted by how much of the test comes from this level.
+        const w = mix[g.tier - 1];
+        return [{ g, i, topic, at: seenAt(seen, q.id), key: w > 0 ? rng.next() ** (1 / w) : -1 }];
+      }),
+    )
+    .sort((a, b) => a.at - b.at || b.key - a.key);
+  const left = shares(topics, count);
+  const picked: typeof pool = [];
+  const passages = new Set<string>();
+  const take = (ok: (x: (typeof pool)[number]) => boolean) => {
+    for (const x of pool) {
+      if (picked.length >= count) return;
+      if (picked.includes(x) || !ok(x)) continue;
+      picked.push(x);
+      passages.add(x.g.id);
+      left.set(x.topic, left.get(x.topic)! - 1);
+    }
+  };
+  take((x) => left.get(x.topic)! > 0 && !passages.has(x.g.id));
+  take((x) => !passages.has(x.g.id));
+  take(() => true);
+  return scatter(rng, picked, (x) => x.g.id, gap).map(({ g, i }) => ({ kind: 'static', groupId: g.id, pick: [i], seed: newSeed() }));
+}
+
+/**
+ * True / False / Cannot say: whole passages, so the answers stay mixed.
+ * Unseen passages of the test's level come first, those with the most
+ * statements of the weak kinds before the rest.
+ */
+function practicePassages(rng: Rng, topics: string[], count: number, difficulty: Difficulty, seen: Seen): GroupRef[] {
+  const tierRank = (t: Tier) => TIER_ORDER[difficulty].indexOf(t);
+  const ranked = verbalGroups
+    .map((g) => ({ g, hits: g.questions.filter((q) => topics.includes(topicOf(q, g))).length, old: seen.has(g.id) ? 1 : 0, r: rng.next() }))
+    .filter((x) => x.hits > 0)
+    .sort((a, b) => a.old - b.old || tierRank(a.g.tier) - tierRank(b.g.tier) || b.hits - a.hits || a.r - b.r);
+  const refs: GroupRef[] = [];
+  let total = 0;
+  for (const { g } of ranked) {
+    if (total >= count) break;
+    refs.push({ kind: 'static', groupId: g.id });
+    total += g.questions.length;
+  }
+  return refs;
 }
 
 /** Splits a count by shares so that the parts add up exactly. */

@@ -49,9 +49,10 @@ interface Props {
   onBack: () => void;
   onStart: () => void;
   onHome: () => void;
+  onScores: () => void;
 }
 
-export function InstructionsScreen({ testId, difficulty, onBack, onStart, onHome }: Props) {
+export function InstructionsScreen({ testId, difficulty, onBack, onStart, onHome, onScores }: Props) {
   const test = testById(testId);
   const mock = test.sections.length > 1;
   const shape = testShape(test, difficulty);
@@ -66,7 +67,7 @@ export function InstructionsScreen({ testId, difficulty, onBack, onStart, onHome
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} onScores={onScores} />
       <main className="mx-auto grid w-full max-w-[1100px] flex-1 grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_320px] px-4 sm:px-8 py-8 sm:py-14">
         <section>
           <button type="button" onClick={onBack} className="btn btn-ghost btn-sm -ml-3 text-ink-soft">

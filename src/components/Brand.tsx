@@ -1,3 +1,5 @@
+import { ListOrdered } from 'lucide-react';
+
 export function LogoMark({ className = 'size-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden>
@@ -36,12 +38,26 @@ export function SiteFooter() {
   );
 }
 
-export function TopBar({ onHome, right }: { onHome: () => void; right?: React.ReactNode }) {
+interface TopBarProps {
+  onHome: () => void;
+  /** Opens the score history. Left out on pages where it would be no use, such as the history itself. */
+  onScores?: () => void;
+  right?: React.ReactNode;
+}
+
+export function TopBar({ onHome, onScores, right }: TopBarProps) {
   return (
     <header className="no-print border-b border-line bg-paper">
       <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between px-4 sm:px-8">
         <Brand onHome={onHome} />
-        <div className="flex items-center gap-4 text-[14px] text-muted">{right ?? <span className="hidden sm:inline">Prepare. Practise. Improve.</span>}</div>
+        <div className="flex items-center gap-4 text-[14px] text-muted">
+          {right ?? <span className={onScores ? 'hidden lg:inline' : 'hidden sm:inline'}>Prepare. Practise. Improve.</span>}
+          {onScores && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={onScores}>
+              <ListOrdered className="size-4" aria-hidden /> Your scores
+            </button>
+          )}
+        </div>
       </div>
     </header>
   );

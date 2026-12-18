@@ -7,16 +7,19 @@
 // or looks ahead.
 
 import type { Exhibit, GroupTemplate, Question, Tier } from '../../types';
-import { LETTERS, num } from '../../lib/format';
+import { LETTERS, num, round } from '../../lib/format';
 import { notes, numberOptions, setOptionLevel, textOptions, type Built } from '../../lib/options';
 import { createRng, type Rng } from '../../lib/rng';
 import { composition, numericalQuestion, ratio } from './helpers';
+import { NUM, type NumTopic } from '../topicNames';
 
 /* ------------------------------ Shared helpers ------------------------------ */
 
 type Fmt = (n: number) => string;
 
 interface Ask {
+  /** The skill it tests, shown on the results page. */
+  topic: NumTopic;
   prompt: string;
   steps: string[];
   why: string;
@@ -60,7 +63,9 @@ function toQuestion(id: string, rng: Rng, a: Ask): Question {
     built = numberOptions(rng, a.value!, slips.map(([v]) => v), a.fmt!, 5);
     wrong = notes(built, slips.map(([v, note]) => [a.fmt!(v), note]));
   }
-  return numericalQuestion({ id, prompt: a.prompt, built, explanation: a.why, solution: a.steps, formula: a.formula, wrong });
+  // Working that ends on more decimals than the options show says how it was rounded.
+  const rounded = a.prompt.endsWith(ONE_DP) && !a.steps.join(' ').includes(num(a.value!, 1)) ? [`To one decimal place: ${a.fmt!(a.value!)}.`] : [];
+  return numericalQuestion({ id, prompt: a.prompt, built, explanation: a.why, solution: [...a.steps, ...rounded], formula: a.formula, wrong, topic: NUM[a.topic] });
 }
 
 /** Builds a template: `data` makes the figures, `asks` lists the question types for each level. */
@@ -111,6 +116,7 @@ function ratioAsk(prompt: string, nameX: string, nameY: string, x: number, y: nu
   const right = ratio(x, y);
   const [p, q] = right.split(' : ').map(Number);
   return {
+    topic: 'ratio',
     prompt,
     answer: right,
     others: [
@@ -342,6 +348,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
     ({ c, T, p, a, b, d }) => {
       const v = (T * p[a]) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} ${c.how(c.labels[a])}`,
         value: v,
         fmt: c.fmt,
@@ -358,6 +365,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
     ({ c, T, p, a, b }) => {
       const v = (T * (p[a] + p[b])) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} ${c.both(c.labels[a], c.labels[b])}`,
         value: v,
         fmt: c.fmt,
@@ -374,6 +382,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
     ({ c, T, p, a, b }) => {
       const v = (T * (p[a] - p[b])) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} ${c.more(c.labels[a], c.labels[b])}`,
         value: v,
         fmt: c.fmt,
@@ -390,6 +399,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
       const v = p[a] * 3.6;
       const deg: Fmt = (n) => `${num(n, 1)}°`;
       return {
+        topic: 'percent',
         prompt: `What angle does the ${c.labels[a]} slice make at the centre of the pie chart?`,
         value: v,
         fmt: deg,
@@ -409,6 +419,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
     ({ c, T, p, a, b }) => {
       const v = (T * p[a]) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.given(c.fmt(v), c.labels[a])} ${c.total}`,
         value: T,
         fmt: c.fmt,
@@ -426,6 +437,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
       const va = (T * p[a]) / 100;
       const vb = (T * p[b]) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.given(c.fmt(va), c.labels[a])} ${c.how(c.labels[b])}`,
         value: vb,
         fmt: c.fmt,
@@ -444,6 +456,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
       const rest = 100 - p[a] - p[b];
       const v = (T * rest) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} ${c.neither(c.labels[a], c.labels[b])}`,
         value: v,
         fmt: c.fmt,
@@ -463,6 +476,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
       if (!w) return null;
       const v = (slice * (100 - w)) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} ${w}% of ${c.people(c.labels[a])} are women. How many of them are men?`,
         value: v,
         fmt: c.fmt,
@@ -480,6 +494,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
     ({ c, T, p, a, b }) => {
       const gap = (T * (p[a] - p[b])) / 100;
       return {
+        topic: 'percent',
         prompt: `The difference between ${c.labels[a]} and ${c.labels[b]} is ${c.fmt(gap)}. ${c.total}`,
         value: T,
         fmt: c.fmt,
@@ -500,6 +515,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
         const v = (next * q) / 100;
         if (q < 4 || q === p[a] || !isWhole(next / c.scale) || !isWhole(v / c.scale)) continue;
         return {
+          topic: 'change',
           prompt: `${c.whole(c.fmt(T))} Next time the total is expected to be ${g}% higher, and the share for ${c.labels[a]} is expected to change from ${p[a]}% to ${q}%. What will the figure for ${c.labels[a]} be?`,
           value: v,
           fmt: c.fmt,
@@ -517,6 +533,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
     ({ c, p, a, b }) => {
       const v = (p[a] / (100 - p[b])) * 100;
       return {
+        topic: 'percent',
         prompt: `If ${c.labels[b]} is left out, what percentage of the rest is ${c.labels[a]}?${isWhole(v) ? '' : ONE_DP}`,
         value: v,
         fmt: pc,
@@ -536,6 +553,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
       const now = (T * p[a]) / 100;
       const v = ((now + extra) / (T + extra)) * 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} If ${c.fmt(extra)} more people were added, all of them under ${c.labels[a]}, what percentage of the new total would ${c.labels[a]} be?${isWhole(v) ? '' : ONE_DP}`,
         value: v,
         fmt: pc,
@@ -559,6 +577,7 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
       if (!cut) return null;
       const moved = (va * cut) / 100;
       return {
+        topic: 'percent',
         prompt: `${c.whole(c.fmt(T))} If ${cut}% of the figure for ${c.labels[a]} moved to ${c.labels[b]}, what would the figure for ${c.labels[b]} become?`,
         value: vb + moved,
         fmt: c.fmt,
@@ -579,14 +598,9 @@ const PIE_ASKS: Record<Tier, ((k: PieData, rng: Rng) => Ask | null)[]> = {
   ],
 };
 
-const pieTemplates = PIES.map((c) =>
-  quickTemplate(
-    `quick-pie-${c.id}`,
-    (rng, tier) => pieData(c, rng, tier),
-    (k) => ({ type: 'pie', title: c.title, slices: c.labels.map((label, i) => ({ label, value: k.p[i] })) }),
-    PIE_ASKS,
-  ),
-);
+const pieChart = (k: PieData): Exhibit => ({ type: 'pie', title: k.c.title, slices: k.c.labels.map((label, i) => ({ label, value: k.p[i] })) });
+
+const pieTemplates = PIES.map((c) => quickTemplate(`quick-pie-${c.id}`, (rng, tier) => pieData(c, rng, tier), pieChart, PIE_ASKS));
 
 /* ------------------------------ Bar charts ------------------------------ */
 
@@ -670,6 +684,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
     ({ c, v }) => {
       const t = sum(v);
       return {
+        topic: 'read',
         prompt: `What is the total for the five ${c.each}s?`,
         value: t,
         fmt: c.fmt,
@@ -685,6 +700,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
     ({ c, v }) => {
       const s = [...v].sort((x, y) => y - x);
       return {
+        topic: 'read',
         prompt: 'What is the difference between the highest and the lowest bar?',
         value: s[0] - s[4],
         fmt: c.fmt,
@@ -702,6 +718,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const t = sum(v);
       const s = [...v].sort((x, y) => y - x);
       return {
+        topic: 'average',
         prompt: `What is the average per ${c.each}?`,
         value: t / 5,
         fmt: c.fmt,
@@ -720,6 +737,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const [a, b] = rng.pick(pairs(5).filter(([x, y]) => v[x] > v[y]));
       const other = [0, 1, 2, 3, 4].find((i) => i !== a && i !== b)!;
       return {
+        topic: 'read',
         prompt: `How much higher was ${c.noun} ${c.at(c.cats[a])} than ${c.at(c.cats[b])}?`,
         value: v[a] - v[b],
         fmt: c.fmt,
@@ -741,6 +759,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const [a, b] = rng.pick(neat.length ? neat : up);
       const r = ((v[a] - v[b]) / v[b]) * 100;
       return {
+        topic: 'change',
         prompt: `By what percentage was ${c.noun} ${c.at(c.cats[a])} higher than ${c.at(c.cats[b])}?${neat.length ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -759,6 +778,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const a = rng.int(0, 4);
       const r = (v[a] / t) * 100;
       return {
+        topic: 'percent',
         prompt: `${cap(c.noun)} ${c.at(c.cats[a])} is what percentage of the total for all five ${c.each}s?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -783,6 +803,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const b = (a + rng.int(1, 4)) % 5;
       const p = rng.pick(c.price.amounts);
       return {
+        topic: 'money',
         prompt: c.price.prompt(c.at(c.cats[a]), naira(p)),
         value: v[a] * p,
         fmt: naira,
@@ -799,6 +820,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const mean = sum(v) / 5;
       const n = v.filter((x) => x > mean).length;
       return {
+        topic: 'average',
         prompt: `How many of the five ${c.each}s are above the average?`,
         answer: String(n),
         ordered: ['1', '2', '3', '4', '5'],
@@ -814,6 +836,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const target = mean + d;
       const need = 6 * target - sum(v);
       return {
+        topic: 'average',
         prompt: `A sixth ${c.each} is added to the chart. What must its figure be to bring the average of all six up to ${c.fmt(target)}?`,
         value: need,
         fmt: c.fmt,
@@ -835,6 +858,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       if (!options.length) return null;
       const { g, i, was } = rng.pick(options);
       return {
+        topic: 'change',
         prompt: `${cap(c.noun)} ${c.at(c.cats[i])} was ${g}% higher than the year before. What was it the year before?`,
         value: was,
         fmt: c.fmt,
@@ -855,6 +879,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const next = t * (1 + g / 100);
       if (!isWhole(next)) return null;
       return {
+        topic: 'change',
         prompt: `Next time the total is expected to be ${g}% higher, with the figure for ${c.cats[i]} unchanged. What will the other four come to together?`,
         value: next - v[i],
         fmt: c.fmt,
@@ -872,6 +897,7 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
       const low = v.indexOf(Math.min(...v));
       const r = ((mean - v[low]) / v[low]) * 100;
       return {
+        topic: 'change',
         prompt: `By what percentage would the lowest figure have to rise to reach the average of the five ${c.each}s?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -887,15 +913,11 @@ const BAR_ASKS: Record<Tier, ((k: BarData, rng: Rng) => Ask | null)[]> = {
   ],
 };
 
-const barTemplates = BARS.map((c) =>
-  quickTemplate(
-    `quick-bar-${c.id}`,
-    // A whole-number average keeps the working short.
-    (rng) => ({ c, v: values(rng, 5, c.lo, c.hi, c.step, (v) => sum(v) % 5 === 0) }),
-    (k) => ({ type: 'bar', title: c.title, unit: c.unit, categories: c.cats, series: [{ name: c.unit, values: k.v }] }),
-    BAR_ASKS,
-  ),
-);
+// A whole-number average keeps the working short.
+const barData = (c: BarContext, rng: Rng): BarData => ({ c, v: values(rng, 5, c.lo, c.hi, c.step, (v) => sum(v) % 5 === 0) });
+const barChart = ({ c, v }: BarData): Exhibit => ({ type: 'bar', title: c.title, unit: c.unit, categories: c.cats, series: [{ name: c.unit, values: v }] });
+
+const barTemplates = BARS.map((c) => quickTemplate(`quick-bar-${c.id}`, (rng) => barData(c, rng), barChart, BAR_ASKS));
 
 /* ------------------------------ Grouped bars ------------------------------ */
 
@@ -946,6 +968,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
     ({ c, x, y }, rng) => {
       const i = rng.int(0, 4);
       return {
+        topic: 'read',
         prompt: `What is the total ${c.at(c.cats[i])}, with ${c.x} and ${c.y} added together?`,
         value: x[i] + y[i],
         fmt: c.fmt,
@@ -964,6 +987,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       const name = useX ? c.x : c.y;
       const t = sum(v);
       return {
+        topic: 'read',
         prompt: `What is the total for ${name} across the five ${c.each}s?`,
         value: t,
         fmt: c.fmt,
@@ -980,6 +1004,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       const i = rng.int(0, 4);
       const j = (i + rng.int(1, 4)) % 5;
       return {
+        topic: 'read',
         prompt: `What is the difference between ${c.x} and ${c.y} ${c.at(c.cats[i])}?`,
         value: Math.abs(x[i] - y[i]),
         fmt: c.fmt,
@@ -996,6 +1021,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       const { at, unique, gaps } = largestGap(x, y);
       if (!unique) return null;
       return {
+        topic: 'read',
         prompt: `${which(c.each)} is the difference between ${c.x} and ${c.y} the largest?`,
         answer: c.cats[at],
         ordered: c.cats,
@@ -1010,6 +1036,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       const i = rng.int(0, 4);
       const r = (x[i] / (x[i] + y[i])) * 100;
       return {
+        topic: 'percent',
         prompt: `What percentage of the total ${c.at(c.cats[i])} is made up of ${c.x}?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1031,6 +1058,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       if (d === 0) return null;
       const { gaps } = largestGap(x, y);
       return {
+        topic: 'read',
         prompt: `Over all five ${c.each}s, what is the difference between the total for ${c.x} and the total for ${c.y}?`,
         value: d,
         fmt: c.fmt,
@@ -1051,6 +1079,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       const i = rng.pick(neat.length ? neat : up);
       const r = ((y[i] - x[i]) / x[i]) * 100;
       return {
+        topic: 'change',
         prompt: `By what percentage did ${c.yearly} ${c.at(c.cats[i])} rise from 2024 to 2025?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1073,6 +1102,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
         const r = (Math.abs(sy - sx) / sx) * 100;
         const word = sy > sx ? 'rise' : 'fall';
         return {
+          topic: 'change',
           prompt: `By what percentage did the total for all five ${c.each}s ${word} from 2024 to 2025?${isWhole(r) ? '' : ONE_DP}`,
           value: r,
           fmt: pc,
@@ -1087,6 +1117,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       }
       const r = (sy / (sx + sy)) * 100;
       return {
+        topic: 'percent',
         prompt: `Over all five ${c.each}s, what percentage of the total is made up of ${c.y}?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1109,6 +1140,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
         const ny = y[i] * (1 + up / 100);
         if (up === down || !isWhole(nx) || !isWhole(ny)) continue;
         return {
+          topic: 'change',
           prompt: `Take the figures ${c.at(c.cats[i])}. If the bar for ${c.x} fell by ${down}% and the bar for ${c.y} rose by ${up}%, what would the two add up to?`,
           value: nx + ny,
           fmt: c.fmt,
@@ -1132,6 +1164,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       if (small === big) return null;
       const r = ((big - small) / small) * 100;
       return {
+        topic: 'change',
         prompt: `By what percentage would the five-${c.each} total for ${name} have to rise to equal the total for ${other}?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1149,6 +1182,7 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
       const r = c.yearly ? x.map((v, i) => ((y[i] - v) / v) * 100) : x.map((v, i) => (y[i] / (v + y[i])) * 100);
       const at = r.indexOf(Math.max(...r));
       return {
+        topic: 'percent',
         prompt: c.yearly
           ? `Which ${c.each} had the largest percentage rise from 2024 to 2025?`
           : `${which(c.each)} did ${c.y} make up the largest percentage of the total?`,
@@ -1164,24 +1198,26 @@ const PAIR_ASKS: Record<Tier, ((k: PairData, rng: Rng) => Ask | null)[]> = {
   ],
 };
 
-const pairTemplates = PAIRS.map((c) =>
-  quickTemplate(
-    `quick-pair-${c.id}`,
-    (rng): PairData => {
-      for (let i = 0; i < 200; i++) {
-        const x = values(rng, 5, c.lo, c.hi, c.step);
-        const y = values(rng, 5, c.lo, c.hi, c.step);
-        const share = x.map((v, j) => y[j] / v);
-        const top = Math.max(...share);
-        // No equal bars, different totals, and one clear winner on percentages.
-        if (share.every((r) => r !== 1) && top > 1 && share.filter((r) => r === top).length === 1 && sum(x) !== sum(y)) return { c, x, y };
-      }
-      throw new Error('No suitable values');
-    },
-    (k) => ({ type: 'bar', title: c.title, unit: c.unit, categories: c.cats, series: [{ name: cap(c.x), values: k.x }, { name: cap(c.y), values: k.y }] }),
-    PAIR_ASKS,
-  ),
-);
+function pairData(c: PairContext, rng: Rng): PairData {
+  for (let i = 0; i < 200; i++) {
+    const x = values(rng, 5, c.lo, c.hi, c.step);
+    const y = values(rng, 5, c.lo, c.hi, c.step);
+    const share = x.map((v, j) => y[j] / v);
+    const top = Math.max(...share);
+    // No equal bars, different totals, and one clear winner on percentages.
+    if (share.every((r) => r !== 1) && top > 1 && share.filter((r) => r === top).length === 1 && sum(x) !== sum(y)) return { c, x, y };
+  }
+  throw new Error('No suitable values');
+}
+const pairChart = ({ c, x, y }: PairData): Exhibit => ({
+  type: 'bar',
+  title: c.title,
+  unit: c.unit,
+  categories: c.cats,
+  series: [{ name: cap(c.x), values: x }, { name: cap(c.y), values: y }],
+});
+
+const pairTemplates = PAIRS.map((c) => quickTemplate(`quick-pair-${c.id}`, (rng) => pairData(c, rng), pairChart, PAIR_ASKS));
 
 /* ------------------------------ Line graphs ------------------------------ */
 
@@ -1228,6 +1264,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
     ({ c, v }) => {
       const s = [...v].sort((a, b) => b - a);
       return {
+        topic: 'read',
         prompt: `What is the difference between the highest and lowest points on the graph?`,
         value: s[0] - s[5],
         fmt: c.fmt,
@@ -1249,6 +1286,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       if ((up ? rises : falls).length === 0 || d.filter((x) => x === best).length > 1) return null;
       const at = d.indexOf(best);
       return {
+        topic: 'read',
         prompt: `Between which two ${c.each}s did ${c.noun} ${up ? 'rise' : 'fall'} the most?`,
         answer: spans(c)[at],
         ordered: spans(c),
@@ -1264,6 +1302,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const word = v[j] > v[i] ? 'rise' : 'fall';
       const other = [0, 1, 2, 3, 4, 5].find((k) => k !== i && k !== j && v[k] !== v[i])!;
       return {
+        topic: 'read',
         prompt: `By how much did ${c.noun} ${word} between ${c.cats[i]} and ${c.cats[j]}?`,
         value: d,
         fmt: c.fmt,
@@ -1280,6 +1319,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const t = sum(v);
       const s = [...v].sort((a, b) => b - a);
       return {
+        topic: 'average',
         prompt: `What is the average of the six figures on the graph?`,
         value: t / 6,
         fmt: c.fmt,
@@ -1302,6 +1342,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const r = (Math.abs(v[j] - v[i]) / v[i]) * 100;
       const word = v[j] > v[i] ? 'rise' : 'fall';
       return {
+        topic: 'change',
         prompt: `By what percentage did ${c.noun} ${word} from ${c.cats[i]} to ${c.cats[j]}?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1325,6 +1366,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const mean = sum(v) / 6;
       const n = v.filter((x) => x > mean).length;
       return {
+        topic: 'average',
         prompt: `In how many of the six ${c.each}s was the figure above the six-${c.each} average?`,
         answer: String(n),
         ordered: ['1', '2', '3', '4', '5'],
@@ -1338,6 +1380,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       if (!g) return null;
       const target = (v[i] * (100 - g)) / 100;
       return {
+        topic: 'change',
         prompt: `The figure for ${c.cats[i]} had been forecast to be ${g}% lower than it turned out. What was the forecast?`,
         value: target,
         fmt: c.fmt,
@@ -1357,6 +1400,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const next = v[5] * (1 + g);
       if (g <= 0 || g > 1 || !isWhole(g * 100) || !isWhole(next * 2)) return null;
       return {
+        topic: 'change',
         prompt: `If ${c.noun} grows over the next ${c.each} by the same percentage as it did from ${c.cats[4]} to ${c.cats[5]}, what will it be?`,
         value: next,
         fmt: c.fmt,
@@ -1374,6 +1418,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       if (d <= 0) return null;
       const yearly = d / 5;
       return {
+        topic: 'average',
         prompt: `On average, how much did ${c.noun} rise each ${c.each} from ${c.cats[0]} to ${c.cats[5]}?`,
         value: yearly,
         fmt: c.fmt,
@@ -1392,6 +1437,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const ahead = rng.pick([2, 3]);
       const next = v[5] + (ahead * d) / 5;
       return {
+        topic: 'average',
         prompt: `${cap(c.noun)} has risen by a certain amount per ${c.each}, on average, since ${c.cats[0]}. If it keeps rising at that rate, what will it be ${ahead} ${c.each}s after ${c.cats[5]}?`,
         value: next,
         fmt: c.fmt,
@@ -1410,6 +1456,7 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
       const target = mean + up;
       const need = 7 * target - sum(v);
       return {
+        topic: 'average',
         prompt: `What figure is needed in the next ${c.each} for the average of all seven to be ${c.fmt(target)}?`,
         value: need,
         fmt: c.fmt,
@@ -1425,26 +1472,22 @@ const LINE_ASKS: Record<Tier, ((k: LineData, rng: Rng) => Ask | null)[]> = {
   ],
 };
 
-const lineTemplates = LINES.map((c) =>
-  quickTemplate(
-    `quick-line-${c.id}`,
-    (rng, tier): LineData => {
-      const neat = (v: number[]) => sum(v) % 6 === 0;
-      // Harder questions look ahead, so the last step is a clean percentage rise.
-      const rising = (v: number[]) => neat(v) && v[5] > v[0] && v[5] > v[4] && isWhole(((v[5] - v[4]) / v[4]) * 100) && v[5] <= 2 * v[4];
-      for (let i = 0; i < 40; i++) {
-        try {
-          return { c, v: values(rng, 6, c.lo, c.hi, c.step, tier === 3 ? rising : neat) };
-        } catch {
-          // Try again; a clean rise is less common.
-        }
-      }
-      throw new Error('No suitable values');
-    },
-    (k) => ({ type: 'line', title: c.title, unit: c.unit, categories: c.cats, series: [{ name: c.unit, values: k.v }] }),
-    LINE_ASKS,
-  ),
-);
+function lineData(c: LineContext, rng: Rng, tier: Tier): LineData {
+  const neat = (v: number[]) => sum(v) % 6 === 0;
+  // Harder questions look ahead, so the last step is a clean percentage rise.
+  const rising = (v: number[]) => neat(v) && v[5] > v[0] && v[5] > v[4] && isWhole(((v[5] - v[4]) / v[4]) * 100) && v[5] <= 2 * v[4];
+  for (let i = 0; i < 40; i++) {
+    try {
+      return { c, v: values(rng, 6, c.lo, c.hi, c.step, tier === 3 ? rising : neat) };
+    } catch {
+      // Try again; a clean rise is less common.
+    }
+  }
+  throw new Error('No suitable values');
+}
+const lineChart = ({ c, v }: LineData): Exhibit => ({ type: 'line', title: c.title, unit: c.unit, categories: c.cats, series: [{ name: c.unit, values: v }] });
+
+const lineTemplates = LINES.map((c) => quickTemplate(`quick-line-${c.id}`, (rng, tier) => lineData(c, rng, tier), lineChart, LINE_ASKS));
 
 /* ------------------------------ Two lines ------------------------------ */
 
@@ -1485,6 +1528,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
       const i = rng.int(0, 4);
       const j = (i + rng.int(1, 4)) % 5;
       return {
+        topic: 'read',
         prompt: `What was the ${c.gap} in ${c.cats[i]}?`,
         value: x[i] - y[i],
         fmt: c.fmt,
@@ -1501,6 +1545,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
       const { at, unique, gaps } = largestGap(x, y);
       if (!unique) return null;
       return {
+        topic: 'read',
         prompt: `${which(c.each)} was the ${c.gap} the highest?`,
         answer: c.cats[at],
         ordered: c.cats,
@@ -1511,6 +1556,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
     ({ c, x }) => {
       const t = sum(x);
       return {
+        topic: 'read',
         prompt: `What is the total for ${c.top} over the five ${c.each}s?`,
         value: t,
         fmt: c.fmt,
@@ -1529,6 +1575,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
       const t = sum(x) - sum(y);
       const gaps = x.map((v, i) => v - y[i]);
       return {
+        topic: 'read',
         prompt: `What was the total ${c.gap} over the five ${c.each}s?`,
         value: t,
         fmt: c.fmt,
@@ -1545,6 +1592,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
       const i = rng.int(0, 4);
       const r = (y[i] / x[i]) * 100;
       return {
+        topic: 'percent',
         prompt: `In ${c.cats[i]}, what percentage of ${c.top} did ${c.bottom} come to?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1567,6 +1615,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
       const i = rng.int(0, 4);
       const r = ((x[i] - y[i]) / x[i]) * 100;
       return {
+        topic: 'percent',
         prompt: `What was the ${c.gap} in ${c.cats[i]} as a percentage of ${c.top}?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1587,7 +1636,8 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
         const ny = y[4] * (1 - down / 100);
         if (!isWhole(nx * 2) || !isWhole(ny * 2)) continue;
         return {
-          prompt: `In the ${c.each} after ${c.cats[4]}, ${c.top} ${c.top.endsWith('s') ? 'are' : 'is'} expected to rise by ${up}% and ${c.bottom} to fall by ${down}%. What will the ${c.gap} be?`,
+          topic: 'change',
+          prompt: `In the ${c.each} after ${c.cats[4]}, ${c.top} ${/^(units|exports)/.test(c.top) ? 'are' : 'is'} expected to rise by ${up}% and ${c.bottom} to fall by ${down}%. What will the ${c.gap} be?`,
           value: nx - ny,
           fmt: c.fmt,
           slips: [
@@ -1608,6 +1658,7 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
       const r = (Math.abs(b - a) / a) * 100;
       const word = b > a ? 'rise' : 'fall';
       return {
+        topic: 'change',
         prompt: `By what percentage did the ${c.gap} ${word} from ${c.cats[0]} to ${c.cats[4]}?${isWhole(r) ? '' : ONE_DP}`,
         value: r,
         fmt: pc,
@@ -1623,21 +1674,775 @@ const TWO_LINE_ASKS: Record<Tier, ((k: TwoLineData, rng: Rng) => Ask | null)[]> 
   ],
 };
 
-const twoLineTemplates = TWO_LINES.map((c) =>
-  quickTemplate(
-    `quick-lines-${c.id}`,
-    (rng): TwoLineData => {
-      for (let i = 0; i < 400; i++) {
-        const x = values(rng, 5, c.lo + 8 * c.step, c.hi, c.step);
-        const y = values(rng, 5, c.lo, c.hi, c.step);
-        // The top line stays clearly above the bottom one.
-        if (x.every((v, j) => v - y[j] >= 2 * c.step)) return { c, x, y };
+function twoLineData(c: TwoLineContext, rng: Rng): TwoLineData {
+  for (let i = 0; i < 400; i++) {
+    const x = values(rng, 5, c.lo + 8 * c.step, c.hi, c.step);
+    const y = values(rng, 5, c.lo, c.hi, c.step);
+    // The top line stays clearly above the bottom one.
+    if (x.every((v, j) => v - y[j] >= 2 * c.step)) return { c, x, y };
+  }
+  throw new Error('No suitable values');
+}
+const twoLineChart = ({ c, x, y }: TwoLineData): Exhibit => ({
+  type: 'line',
+  title: c.title,
+  unit: c.unit,
+  categories: c.cats,
+  series: [{ name: cap(c.top), values: x }, { name: cap(c.bottom), values: y }],
+});
+
+const twoLineTemplates = TWO_LINES.map((c) => quickTemplate(`quick-lines-${c.id}`, (rng) => twoLineData(c, rng), twoLineChart, TWO_LINE_ASKS));
+
+/* ------------------------------ Harder maths: Hard and Extreme only ------------------------------ */
+// Three or four steps each, on the same charts: a percentage of a percentage,
+// a rise followed by a fall, working backwards, growth over two periods,
+// ratios, and money changed into another currency. Only Hard and Extreme
+// tests use these (see planQuick in lib/engine).
+
+const dollars: Fmt = (n) => `$${num(n, 2, true)}`;
+/** Answers that need rounding say so. */
+const dpNote = (v: number) => (isWhole(v) ? '' : ONE_DP);
+/** People, cars and goals come in whole numbers; tonnes and naira need not. */
+const possible = (c: { fmt: Fmt }, v: number) => c.fmt !== count || isWhole(v);
+/** Weeks, months and years can be followed forward in time; teams, sites and school days cannot. */
+const inTime = (each: string) => ['week', 'month', 'year'].includes(each);
+
+const PIE_HARD: ((k: PieData, rng: Rng) => Ask | null)[] = [
+  ({ c, p, a, b }) => {
+    const r = ((p[a] - p[b]) / p[b]) * 100;
+    return {
+      topic: 'change',
+      prompt: `By what percentage is the figure for ${c.labels[a]} higher than the figure for ${c.labels[b]}?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [p[a] - p[b], `This is the gap in percentage points. Divide it by the ${c.labels[b]} share to turn it into a percentage.`],
+        [((p[a] - p[b]) / p[a]) * 100, `This divides by ${c.labels[a]}. The comparison is with ${c.labels[b]}, so divide by ${c.labels[b]}.`],
+        [(p[a] / p[b]) * 100, `This is ${c.labels[a]} as a percentage of ${c.labels[b]}, not how much higher it is.`],
+      ],
+      steps: [
+        `Both slices are shares of the same total, so the total cancels out: compare ${p[a]}% with ${p[b]}%.`,
+        `The gap is ${p[a]} − ${p[b]} = ${p[a] - p[b]} percentage points.`,
+        `${p[a] - p[b]} ÷ ${p[b]} × 100 = ${pc(r)}.`,
+      ],
+      why: `A gap of ${p[a] - p[b]} points, measured against ${c.labels[b]}’s ${p[b]}, is ${pc(r)}.`,
+      formula: 'Percentage difference = (A − B) ÷ B × 100',
+    };
+  },
+  ({ c, T, p, a }, rng) => {
+    const va = (T * p[a]) / 100;
+    const targets = Array.from({ length: 75 - p[a] }, (_, i) => p[a] + 3 + i).filter((q) => q <= 75);
+    for (const q of rng.shuffle(targets)) {
+      const x = (q * T - 100 * va) / (100 - q);
+      if (x <= 0 || !isWhole(x / c.scale)) continue;
+      return {
+        topic: 'percent',
+        prompt: `${c.whole(c.fmt(T))} By how much would the figure for ${c.labels[a]} have to grow, with every other slice unchanged, for ${c.labels[a]} to make up ${q}% of the new total?`,
+        value: x,
+        fmt: c.fmt,
+        slips: [
+          [((q - p[a]) * T) / 100, `This adds ${q - p[a]} percentage points of the old total. The total grows as well, so more is needed.`],
+          [(q * T) / 100, `This is ${q}% of the old total, not the amount to add.`],
+          [va + x, `This is the new figure for ${c.labels[a]}, not the amount added.`],
+          [(q * T - 100 * va) / q, `This divides by ${q} instead of by 100 − ${q}.`],
+        ],
+        steps: [
+          `${c.labels[a]} now: ${p[a]}% of ${c.fmt(T)} = ${c.fmt(va)}.`,
+          `After adding x, ${c.labels[a]} is ${num(va)} + x out of a total of ${num(T)} + x, and that must be ${q}%.`,
+          `100 × (${num(va)} + x) = ${q} × (${num(T)} + x), so x = (${q} × ${num(T)} − 100 × ${num(va)}) ÷ (100 − ${q}) = ${num(x)}.`,
+          `Check: ${num(va + x)} ÷ ${num(T + x)} × 100 = ${q}%.`,
+        ],
+        why: `Adding ${c.fmt(x)} takes ${c.labels[a]} to ${c.fmt(va + x)} out of ${c.fmt(T + x)}, which is ${q}%.`,
+        formula: 'Amount to add = (target % × total − 100 × part) ÷ (100 − target %)',
+      };
+    }
+    return null;
+  },
+  ({ c, T, p, a, b }, rng) => {
+    const vb = (T * p[b]) / 100;
+    for (let i = 0; i < 40; i++) {
+      const g = rng.pick([10, 20, 25, 50]);
+      const k = rng.int(2, 6);
+      if (p[a] - k < 1) continue;
+      const next = T * (1 + g / 100);
+      const nb = (next * (p[b] + k)) / 100;
+      if (!isWhole(next / c.scale) || !isWhole(nb / c.scale)) continue;
+      return {
+        topic: 'change',
+        prompt: `${c.whole(c.fmt(T))} Next time the total is expected to be ${g}% higher. The share for ${c.labels[a]} is expected to fall by ${k} percentage points and the share for ${c.labels[b]} to rise by ${k} points. By how much will the figure for ${c.labels[b]} rise?`,
+        value: nb - vb,
+        fmt: c.fmt,
+        slips: [
+          [(next * p[b]) / 100 - vb, `This leaves ${c.labels[b]}’s share at ${p[b]}%.`],
+          [(T * (p[b] + k)) / 100 - vb, `This takes the new share of the old total. The total rises by ${g}% as well.`],
+          [nb, `This is the new figure for ${c.labels[b]}, not the rise.`],
+          [(vb * (g + k)) / 100, `This adds ${k} to the ${g}% rise. Percentage points of a share are not a percentage rise.`],
+        ],
+        steps: [
+          `${c.labels[b]} now: ${p[b]}% of ${c.fmt(T)} = ${c.fmt(vb)}.`,
+          `New total: ${c.fmt(T)} × ${num(1 + g / 100, 2)} = ${c.fmt(next)}.`,
+          `New share for ${c.labels[b]}: ${p[b]}% + ${k} = ${p[b] + k}%, so ${c.fmt(next)} × ${p[b] + k} ÷ 100 = ${c.fmt(nb)}.`,
+          `Rise: ${c.fmt(nb)} − ${c.fmt(vb)} = ${c.fmt(nb - vb)}.`,
+        ],
+        why: 'Raise the total, apply the new share, then compare with the figure now.',
+      };
+    }
+    return null;
+  },
+  ({ c, T, p, a, b, d }, rng) => {
+    const va = (T * p[a]) / 100;
+    const vd = (T * p[d]) / 100;
+    const split = rng.shuffle([[1, 2], [2, 3], [1, 3], [3, 2], [3, 5], [1, 4], [2, 1], [3, 1]]).find(([m, n]) => isWhole((va * n) / (m + n) / c.scale));
+    if (!split) return null;
+    const [m, n] = split;
+    const part = (va * n) / (m + n);
+    return {
+      topic: 'ratio',
+      prompt: `${c.whole(c.fmt(T))} Suppose the figure for ${c.labels[a]} were shared between ${c.labels[b]} and ${c.labels[d]} in the ratio ${m} : ${n}. What would the figure for ${c.labels[d]} become?`,
+      value: vd + part,
+      fmt: c.fmt,
+      slips: [
+        [vd + (va * m) / (m + n), `This gives ${c.labels[d]} the ${c.labels[b]} part of the ratio.`],
+        [vd + va / 2, 'This shares the figure equally and ignores the ratio.'],
+        [part, `This is only the part that moves to ${c.labels[d]}.`],
+        [vd + (va * n) / 10, `This takes ${n} tenths instead of ${n} parts out of ${m + n}.`],
+      ],
+      steps: [
+        `${c.labels[a]}: ${p[a]}% of ${c.fmt(T)} = ${c.fmt(va)}. ${c.labels[d]}: ${p[d]}% of ${c.fmt(T)} = ${c.fmt(vd)}.`,
+        `The ratio has ${m} + ${n} = ${m + n} parts, and ${c.labels[d]} gets ${n} of them: ${c.fmt(va)} × ${n} ÷ ${m + n} = ${c.fmt(part)}.`,
+        `${c.fmt(vd)} + ${c.fmt(part)} = ${c.fmt(vd + part)}.`,
+      ],
+      why: `${c.labels[d]} gains ${n} parts out of ${m + n} of ${c.fmt(va)}, which takes it to ${c.fmt(vd + part)}.`,
+    };
+  },
+  ({ c, T, p, a, b }, rng) => {
+    if (!c.people) return null;
+    const va = (T * p[a]) / 100;
+    const vb = (T * p[b]) / 100;
+    const shares = [20, 25, 30, 40, 50, 60, 75];
+    const wa = rng.shuffle(shares).find((w) => isWhole((va * w) / 100));
+    const wb = rng.shuffle(shares).find((w) => w !== wa && isWhole((vb * w) / 100));
+    if (!wa || !wb) return null;
+    const na = (va * wa) / 100;
+    const nb = (vb * wb) / 100;
+    const r = ((na + nb) / (va + vb)) * 100;
+    return {
+      topic: 'percent',
+      prompt: `${c.whole(c.fmt(T))} ${wa}% of ${c.people(c.labels[a])} and ${wb}% of ${c.people(c.labels[b])} are female. What percentage of the two groups together are female?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [(wa + wb) / 2, 'This averages the two percentages, but the two groups are not the same size.'],
+        [((na + nb) / T) * 100, 'This divides by the whole total instead of by the two groups.'],
+        [((na + nb) / va) * 100, `This divides by ${c.labels[a]} alone.`],
+      ],
+      steps: [
+        `${c.labels[a]}: ${c.fmt(va)}, and ${wa}% of them is ${num(na)}.`,
+        `${c.labels[b]}: ${c.fmt(vb)}, and ${wb}% of them is ${num(nb)}.`,
+        `Female: ${num(na)} + ${num(nb)} = ${num(na + nb)}, out of ${num(va)} + ${num(vb)} = ${num(va + vb)}.`,
+        `${num(na + nb)} ÷ ${num(va + vb)} × 100 = ${pc(r)}.`,
+      ],
+      why: 'Count the females in each group first. Averaging the two percentages only works when the groups are the same size.',
+    };
+  },
+];
+
+const BAR_HARD: ((k: BarData, rng: Rng) => Ask | null)[] = [
+  ({ c, v }, rng) => {
+    for (let t = 0; t < 40; t++) {
+      const i = rng.int(0, 4);
+      const g = rng.pick([10, 20, 25, 30, 40, 50]);
+      const k = rng.pick([10, 20, 25, 30, 40]);
+      const after = v[i] * (1 + g / 100) * (1 - k / 100);
+      if (g === k || !isWhole(after * 10) || !possible(c, after)) continue;
+      const mid = v[i] * (1 + g / 100);
+      return {
+        topic: 'change',
+        prompt: `Suppose ${c.noun} ${c.at(c.cats[i])} rose by ${g}%, and the new figure then fell by ${k}%. What would it be after both changes?${dpNote(after)}`,
+        value: after,
+        fmt: c.fmt,
+        slips: [
+          [v[i] * (1 + (g - k) / 100), `This nets the two changes to ${g - k}%. The ${k}% fall is worked out on the higher figure.`],
+          [mid - (v[i] * k) / 100, `This takes ${k}% of the original figure off, not ${k}% of the raised one.`],
+          [mid, 'This stops after the rise.'],
+        ],
+        steps: [
+          `Start: ${c.fmt(v[i])}.`,
+          `After the rise: ${num(v[i])} × ${num(1 + g / 100, 2)} = ${num(mid, 2)}.`,
+          `After the fall: ${num(mid, 2)} × ${num(1 - k / 100, 2)} = ${num(after, 2)}.`,
+        ],
+        why: `Each change works on the figure left by the one before, so multiply by ${num(1 + g / 100, 2)} and then by ${num(1 - k / 100, 2)}.`,
+        formula: 'New = original × (1 + rise ÷ 100) × (1 − fall ÷ 100)',
+      };
+    }
+    return null;
+  },
+  ({ c, v }, rng) => {
+    const found: { i: number; g: number; k: number; f: number }[] = [];
+    for (const g of [10, 20, 25, 50]) {
+      for (const k of [10, 20, 25, 40, 50]) {
+        const f = (1 + g / 100) * (1 - k / 100);
+        if (Math.abs(f - 1) < 0.02) continue;
+        v.forEach((x, i) => {
+          if (isWhole(x / f)) found.push({ i, g, k, f });
+        });
       }
-      throw new Error('No suitable values');
-    },
-    (k) => ({ type: 'line', title: c.title, unit: c.unit, categories: c.cats, series: [{ name: cap(c.top), values: k.x }, { name: cap(c.bottom), values: k.y }] }),
-    TWO_LINE_ASKS,
-  ),
+    }
+    if (!found.length) return null;
+    const { i, g, k, f } = rng.pick(found);
+    const was = Math.round(v[i] / f);
+    return {
+      topic: 'change',
+      prompt: `The figure shown for ${c.cats[i]} is the result of a ${g}% rise followed by a ${k}% fall. What was it before the two changes?`,
+      value: was,
+      fmt: c.fmt,
+      slips: [
+        [v[i] / (1 + (g - k) / 100), `This treats the two changes as one change of ${g - k}%.`],
+        [v[i] * (1 - g / 100) * (1 + k / 100), `This takes ${g}% off and adds ${k}% back on. Percentages of different figures do not undo each other.`],
+        [v[i] / (1 + g / 100), `This undoes the ${g}% rise only.`],
+      ],
+      steps: [
+        `Together the two changes multiply the figure by ${num(1 + g / 100, 2)} × ${num(1 - k / 100, 2)} = ${num(f, 4)}.`,
+        `Undo that by dividing: ${num(v[i])} ÷ ${num(f, 4)} = ${num(was)}.`,
+      ],
+      why: `${c.fmt(was)} × ${num(f, 4)} = ${c.fmt(v[i])}, so ${c.fmt(was)} is where it started.`,
+      formula: 'Original = new ÷ ((1 + rise ÷ 100) × (1 − fall ÷ 100))',
+    };
+  },
+  ({ c, v }, rng) => {
+    if (!c.price || !/take|collect/.test(c.price.prompt('', ''))) return null;
+    const i = rng.int(0, 4);
+    const price = rng.pick(c.price.amounts);
+    const takings = v[i] * price;
+    for (const rate of rng.shuffle([1250, 1500, 1600, 2000])) {
+      for (const fee of rng.shuffle([1, 2, 4, 5])) {
+        const usd = (takings / rate) * (1 - fee / 100);
+        if (!isWhole(usd * 100)) continue;
+        const first = c.price.prompt(c.at(c.cats[i]), naira(price)).split('. ')[0];
+        return {
+          topic: 'money',
+          prompt: `${first}. The money taken ${c.at(c.cats[i])} is changed into US dollars at ₦${num(rate, 0)} to $1, and the bank keeps ${fee}% as a charge. How many dollars are paid out?`,
+          value: usd,
+          fmt: dollars,
+          slips: [
+            [takings / rate, 'This leaves out the bank charge.'],
+            [(takings / rate) * (1 + fee / 100), 'This adds the charge instead of taking it off.'],
+            [takings / rate - fee, `This takes off ${fee} dollars instead of ${fee}%.`],
+          ],
+          steps: [
+            `Money taken: ${num(v[i])} × ${naira(price)} = ${naira(takings)}.`,
+            `In dollars: ${num(takings)} ÷ ${num(rate)} = ${dollars(takings / rate)}.`,
+            `Less the ${fee}% charge: ${dollars(takings / rate)} × ${num(1 - fee / 100, 2)} = ${dollars(usd)}.`,
+          ],
+          why: `The bank pays out ${100 - fee}% of ${dollars(takings / rate)}, which is ${dollars(usd)}.`,
+          formula: 'Dollars = naira ÷ rate × (1 − charge ÷ 100)',
+        };
+      }
+    }
+    return null;
+  },
+  ({ c, v }) => {
+    const s = [...v].sort((x, y) => y - x);
+    const t = sum(v);
+    const r = ((s[0] + s[1]) / t) * 100;
+    return {
+      topic: 'percent',
+      prompt: `What percentage of the total for all five ${c.each}s comes from the two ${c.each}s with the highest figures?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [((s[0] + s[1]) / (t - s[0] - s[1])) * 100, 'This compares the two with the other three, not with the total.'],
+        [(s[0] / t) * 100, 'This counts the highest only.'],
+        [((s[0] + s[4]) / t) * 100, 'This uses the highest and the lowest.'],
+      ],
+      steps: [
+        `The two highest are ${c.cats[v.indexOf(s[0])]} (${num(s[0])}) and ${c.cats[v.indexOf(s[1])]} (${num(s[1])}): together ${num(s[0] + s[1])}.`,
+        `The total for all five is ${num(t)}.`,
+        `${num(s[0] + s[1])} ÷ ${num(t)} × 100 = ${pc(r)}.`,
+      ],
+      why: `${num(s[0] + s[1])} out of ${num(t)} is ${pc(r)}.`,
+    };
+  },
+  ({ c, v }, rng) => {
+    if (!inTime(c.each)) return null;
+    const base = v[4];
+    const g = rng.shuffle([5, 10, 20, 25, 30, 50]).find((x) => possible(c, base * (1 + x / 100) ** 2));
+    if (!g) return null;
+    const one = base * (1 + g / 100);
+    const out = base * (1 + g / 100) ** 2;
+    return {
+      topic: 'change',
+      prompt: `If ${c.noun} grows by ${g}% each ${c.each} after ${c.cats[4]}, what will it be two ${c.each}s after ${c.cats[4]}?${dpNote(out)}`,
+      value: out,
+      fmt: c.fmt,
+      slips: [
+        [base * (1 + (2 * g) / 100), `This adds ${2 * g}% in one go. The second rise is worked out on the higher figure.`],
+        [one, `This is only one ${c.each} ahead.`],
+        [one * (1 + g / 100) ** 2, `This goes three ${c.each}s ahead.`],
+      ],
+      steps: [
+        `${c.cats[4]}: ${c.fmt(base)}.`,
+        `One ${c.each} later: ${num(base)} × ${num(1 + g / 100, 2)} = ${num(one, 2)}.`,
+        `Two ${c.each}s later: ${num(one, 2)} × ${num(1 + g / 100, 2)} = ${num(out, 2)}.`,
+      ],
+      why: `Growing by ${g}% twice multiplies by ${num(1 + g / 100, 2)} twice, which is ${num((1 + g / 100) ** 2, 4)}.`,
+      formula: 'Value after n steps = value × (1 + rate ÷ 100)ⁿ',
+    };
+  },
+  ({ c, v }, rng) => {
+    const s = [...v].sort((x, y) => x - y);
+    const g = rng.shuffle([10, 20, 25, 50]).find((k) => isWhole(((sum(v) + ((s[0] + s[1]) * k) / 100) / 5) * 10));
+    if (!g) return null;
+    const extra = ((s[0] + s[1]) * g) / 100;
+    const mean = sum(v) / 5;
+    const out = (sum(v) + extra) / 5;
+    return {
+      topic: 'average',
+      prompt: `If the two lowest figures each rose by ${g}%, what would the new average of the five ${c.each}s be?${dpNote(out)}`,
+      value: out,
+      fmt: c.fmt,
+      slips: [
+        [mean * (1 + g / 100), `This raises all five figures by ${g}%.`],
+        [mean + extra, 'This adds the whole increase to the average without sharing it over five.'],
+        [((s[0] + s[1]) * (1 + g / 100)) / 2, 'This is the average of the two raised figures only.'],
+      ],
+      steps: [
+        `The two lowest are ${num(s[0])} and ${num(s[1])}. ${g}% of their total, ${num(s[0] + s[1])}, is ${num(extra, 2)}.`,
+        `New total: ${num(sum(v))} + ${num(extra, 2)} = ${num(sum(v) + extra, 2)}.`,
+        `New average: ${num(sum(v) + extra, 2)} ÷ 5 = ${num(out, 2)}.`,
+      ],
+      why: `Only the two lowest change, so the total rises by ${num(extra, 2)} and the average by a fifth of that.`,
+    };
+  },
+];
+
+const PAIR_HARD: ((k: PairData, rng: Rng) => Ask | null)[] = [
+  ({ c, x, y }) => {
+    const [sx, sy] = [sum(x), sum(y)];
+    const [p, q] = ratio(sx, sy).split(' : ').map(Number);
+    if (p > 40 || q > 40) return null;
+    const nx = c.yearly ? `${c.yearly} in ${c.x}` : c.x;
+    const ny = c.yearly ? `${c.yearly} in ${c.y}` : c.y;
+    const base = ratioAsk(`Over the five ${c.each}s together, what is the ratio of ${nx} to ${ny}, in its lowest terms?`, nx, ny, sx, sy, c.fmt);
+    return { ...base, steps: [`Add up each series: ${nx} ${num(sx)}, ${ny} ${num(sy)}.`, ...base.steps] };
+  },
+  ({ c, x, y }, rng) => {
+    if (c.yearly) return null;
+    const share = x.map((v, j) => (v / (v + y[j])) * 100);
+    const options = pairs(5).filter(([i, j]) => i < j && Math.abs(share[j] - share[i]) >= 3);
+    if (!options.length) return null;
+    const [m, n] = rng.pick(options);
+    const [i, j] = share[m] < share[n] ? [m, n] : [n, m];
+    const d = share[j] - share[i];
+    // Someone working from shares rounded to two places must reach the same answer.
+    if (round(round(share[j], 2) - round(share[i], 2), 1) !== round(d, 1)) return null;
+    return {
+      topic: 'percent',
+      prompt: `By how many percentage points is the share of ${c.x} in the ${c.each}’s total higher ${c.at(c.cats[j])} than ${c.at(c.cats[i])}?${ONE_DP}`,
+      value: Math.abs(d),
+      fmt: (n) => `${num(n, 1)} points`,
+      slips: [
+        [(Math.abs(d) / share[i]) * 100, 'This is the percentage change in the share, not the change in percentage points.'],
+        [Math.abs((x[j] - x[i]) / x[i]) * 100, `This is the change in ${c.x} itself, not in its share of the total.`],
+        [Math.abs(x[j] / y[j] - x[i] / y[i]) * 100, `This compares ${c.x} with ${c.y}, not with the total.`],
+      ],
+      steps: [
+        `${c.cats[i]}: ${num(x[i])} ÷ (${num(x[i])} + ${num(y[i])}) × 100 = ${num(share[i], 2)}%.`,
+        `${c.cats[j]}: ${num(x[j])} ÷ (${num(x[j])} + ${num(y[j])}) × 100 = ${num(share[j], 2)}%.`,
+        `${num(share[j], 2)} − ${num(share[i], 2)} ≈ ${num(d, 1)} percentage points.`,
+      ],
+      why: `The share is ${num(share[j], 1)}% ${c.at(c.cats[j])} and ${num(share[i], 1)}% ${c.at(c.cats[i])}: ${num(d, 1)} percentage points apart. A change in a share is measured in points.`,
+    };
+  },
+  ({ c, x, y }) => {
+    if (!c.yearly) return null;
+    const [a, b] = [sum(x), sum(y)];
+    if (b <= a) return null;
+    const m = b / a;
+    const out = b * m * m;
+    if (Math.abs((out % 1) - 0.5) < 0.05) return null;
+    return {
+      topic: 'change',
+      prompt: `If the five-${c.each} total keeps growing by the same percentage each year as it did from 2024 to 2025, what will it be in 2027? Give your answer to the nearest whole number.`,
+      value: Math.round(out),
+      fmt: c.fmt,
+      slips: [
+        [b + 2 * (b - a), 'This adds the same amount each year, not the same percentage.'],
+        [b * m, 'This is the figure for 2026.'],
+        [b * (1 + 2 * (m - 1)), 'This adds twice the percentage in one go. The second rise is worked out on the 2026 figure.'],
+      ],
+      steps: [
+        `Totals: 2024 ${num(a)}, 2025 ${num(b)}.`,
+        `Each year the total is multiplied by ${num(b)} ÷ ${num(a)}, a rise of ${num((m - 1) * 100, 2)}%.`,
+        `2026: ${num(b)} × ${num(b)} ÷ ${num(a)} = ${num(b * m, 2)}.`,
+        `2027: ${num(b * m, 2)} × ${num(b)} ÷ ${num(a)} = ${num(out, 2)}, which is ${num(Math.round(out), 0)} to the nearest whole number.`,
+      ],
+      why: `Two more years of the same growth multiply the 2025 total by ${num(b)} ÷ ${num(a)} twice.`,
+      formula: 'Value after n years = value × (1 + growth)ⁿ',
+    };
+  },
+  ({ c, x, y }, rng) => {
+    const i = rng.int(0, 4);
+    const t = sum(x) + sum(y);
+    const r = ((x[i] + y[i]) / t) * 100;
+    const both = c.yearly ? 'both years' : `${c.x} and ${c.y}`;
+    return {
+      topic: 'percent',
+      prompt: `Counting ${both} together, what percentage of the overall total comes from ${c.cats[i]}?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [(x[i] / sum(x)) * 100, `This uses ${c.x} only.`],
+        [((x[i] + y[i]) / sum(x)) * 100, `This divides by the total for ${c.x} only.`],
+        [((x[i] + y[i]) / (t - x[i] - y[i])) * 100, `This compares ${c.cats[i]} with the other ${c.each}s, not with the overall total.`],
+      ],
+      steps: [
+        `${c.cats[i]}: ${num(x[i])} + ${num(y[i])} = ${num(x[i] + y[i])}.`,
+        `Overall: ${num(sum(x))} + ${num(sum(y))} = ${num(t)}.`,
+        `${num(x[i] + y[i])} ÷ ${num(t)} × 100 = ${pc(r)}.`,
+      ],
+      why: `${num(x[i] + y[i])} out of ${num(t)} is ${pc(r)}.`,
+    };
+  },
+  ({ c, x, y }) => {
+    if (c.yearly) return null;
+    const idx = x.flatMap((v, j) => (v > y[j] ? [j] : []));
+    if (idx.length < 2 || idx.length > 4) return null;
+    const tot = idx.reduce((s, j) => s + x[j], 0);
+    const out = tot / idx.length;
+    return {
+      topic: 'average',
+      prompt: `What is the average for ${c.x} over the ${c.each}s in which the bar for ${c.x} is taller than the bar for ${c.y}?${dpNote(out)}`,
+      value: out,
+      fmt: c.fmt,
+      slips: [
+        [sum(x) / 5, `This averages all five ${c.each}s.`],
+        [tot / 5, `This divides by five instead of by the ${idx.length} ${c.each}s counted.`],
+        [idx.reduce((s, j) => s + y[j], 0) / idx.length, `This averages ${c.y} in those ${c.each}s.`],
+      ],
+      steps: [
+        `The bar for ${c.x} is taller in ${idx.map((j) => c.cats[j]).join(', ')}.`,
+        `Their figures for ${c.x}: ${idx.map((j) => num(x[j])).join(' + ')} = ${num(tot)}.`,
+        `${num(tot)} ÷ ${idx.length} = ${num(out, 2)}.`,
+      ],
+      why: `The average over those ${idx.length} ${c.each}s is ${c.fmt(out)}.`,
+    };
+  },
+];
+
+PAIR_HARD.push(
+  ({ c, x, y }) => {
+    if (!c.yearly) return null;
+    const [a, b] = [sum(x), sum(y)];
+    const r = ((b - a) / a) * 100;
+    const mean = x.reduce((s, v, j) => s + ((y[j] - v) / v) * 100, 0) / 5;
+    const rose = r > 0;
+    return {
+      topic: 'change',
+      prompt: `Taking all five ${c.each}s together, by what percentage did ${c.yearly} ${rose ? 'rise' : 'fall'} from 2024 to 2025?${dpNote(Math.abs(r))}`,
+      value: Math.abs(r),
+      fmt: pc,
+      slips: [
+        [Math.abs(mean), `This averages the five percentage changes. The ${c.each}s are different sizes, so add up the figures first.`],
+        [Math.abs((b - a) / b) * 100, 'This divides by the 2025 total. The change is measured from 2024.'],
+        [(b / a) * 100, 'This is the 2025 total as a percentage of the 2024 total, not the change.'],
+      ],
+      steps: [
+        `2024 total: ${num(a)}. 2025 total: ${num(b)}.`,
+        `Change: ${num(b)} − ${num(a)} = ${num(b - a)}.`,
+        `${num(Math.abs(b - a))} ÷ ${num(a)} × 100 = ${pc(Math.abs(r))}.`,
+      ],
+      why: `Across the five ${c.each}s together, ${c.yearly} ${rose ? 'rose' : 'fell'} by ${pc(Math.abs(r))}. Averaging the five separate percentages gives the wrong answer.`,
+      formula: 'Percentage change = (new − old) ÷ old × 100',
+    };
+  },
+  ({ c, x, y }) => {
+    if (!c.yearly) return null;
+    const rises = x.map((v, j) => (y[j] > v ? ((y[j] - v) / v) * 100 : -1));
+    const top = Math.max(...rises);
+    if (top <= 0 || rises.filter((r) => Math.abs(r - top) < 0.05).length > 1) return null;
+    const at = rises.indexOf(top);
+    const amounts = x.map((v, j) => y[j] - v);
+    const big = amounts.indexOf(Math.max(...amounts));
+    // Only worth asking when the biggest rise in amount is not the answer.
+    if (big === at) return null;
+    return {
+      topic: 'change',
+      prompt: `${which(c.each)} did ${c.yearly} rise by the largest percentage from 2024 to 2025?`,
+      answer: c.cats[at],
+      ordered: c.cats,
+      steps: [
+        'Work out each rise as a percentage of the 2024 figure.',
+        `${c.cats[at]}: (${num(y[at])} − ${num(x[at])}) ÷ ${num(x[at])} × 100 = ${pc(top)}, the largest.`,
+        `${c.cats[big]} rose by more in amount, but from a higher start: (${num(y[big])} − ${num(x[big])}) ÷ ${num(x[big])} × 100 = ${pc(rises[big])}.`,
+      ],
+      why: `${c.cats[at]} had the largest percentage rise, ${pc(top)}. The largest rise in amount is not always the largest percentage.`,
+    };
+  },
+  ({ c, x, y }, rng) => {
+    if (c.yearly) return null;
+    const g = rng.pick([10, 20, 25, 50]);
+    const [sx, sy] = [sum(x), sum(y)];
+    const nx = sx * (1 + g / 100);
+    const before = (sx / (sx + sy)) * 100;
+    const r = (nx / (nx + sy)) * 100;
+    return {
+      topic: 'percent',
+      prompt: `If the figure for ${c.x} rose by ${g}% ${c.each === 'day' ? 'on' : 'in'} every ${c.each} and the figure for ${c.y} stayed the same, what percentage of the new overall total would ${c.x} make up?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [before + g, `This adds ${g} percentage points to the share. A ${g}% rise does not add ${g} points.`],
+        [before * (1 + g / 100), `This raises the share itself by ${g}%, but the total grows as well.`],
+        [(nx / (sx + sy)) * 100, 'This divides by the old total, which leaves out the rise.'],
+        [before, 'This is the share before the rise.'],
+      ],
+      steps: [
+        `${cap(c.x)} now: ${num(sx)}. After a ${g}% rise: ${num(sx)} × ${num(1 + g / 100, 2)} = ${num(nx, 2)}.`,
+        `New overall total: ${num(nx, 2)} + ${num(sy)} = ${num(nx + sy, 2)}.`,
+        `${num(nx, 2)} ÷ ${num(nx + sy, 2)} × 100 = ${pc(r)}.`,
+      ],
+      why: `Raise ${c.x} first, then divide by the new total, which includes the rise.`,
+    };
+  },
 );
+
+const LINE_HARD: ((k: LineData, rng: Rng) => Ask | null)[] = [
+  ({ c, v }, rng) => {
+    const g = rng.shuffle([5, 10, 15, 20, 25, 50]).find((x) => possible(c, v[5] * (1 + x / 100) ** 2));
+    if (!g) return null;
+    const one = v[5] * (1 + g / 100);
+    const out = one * (1 + g / 100);
+    return {
+      topic: 'change',
+      prompt: `If ${c.noun} grows by ${g}% in each of the next two ${c.each}s, what will it be two ${c.each}s after ${c.cats[5]}?${dpNote(out)}`,
+      value: out,
+      fmt: c.fmt,
+      slips: [
+        [v[5] * (1 + (2 * g) / 100), `This adds ${2 * g}% in one go. The second rise is worked out on the higher figure.`],
+        [one, `This covers one ${c.each} only.`],
+        [v[5] + 2 * (v[5] - v[4]), `This adds the last ${c.each}’s rise twice instead of growing by ${g}%.`],
+      ],
+      steps: [
+        `${c.cats[5]}: ${c.fmt(v[5])}.`,
+        `After one ${c.each}: ${num(v[5])} × ${num(1 + g / 100, 2)} = ${num(one, 2)}.`,
+        `After two: ${num(one, 2)} × ${num(1 + g / 100, 2)} = ${num(out, 2)}.`,
+      ],
+      why: `Two rises of ${g}% multiply by ${num(1 + g / 100, 2)} twice, which is ${num((1 + g / 100) ** 2, 4)}.`,
+      formula: 'Value after n steps = value × (1 + rate ÷ 100)ⁿ',
+    };
+  },
+  ({ c, v }) => {
+    const a1 = (v[0] + v[1] + v[2]) / 3;
+    const a2 = (v[3] + v[4] + v[5]) / 3;
+    if (a2 <= a1) return null;
+    const r = ((a2 - a1) / a1) * 100;
+    return {
+      topic: 'change',
+      prompt: `By what percentage was the average of the last three ${c.each}s higher than the average of the first three?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [((a2 - a1) / a2) * 100, 'This divides by the later average. The rise is measured from the earlier one.'],
+        [((v[5] - v[0]) / v[0]) * 100, `This compares ${c.cats[0]} with ${c.cats[5]} only.`],
+        [(a2 / a1) * 100, 'This is the later average as a percentage of the earlier one, not the rise.'],
+      ],
+      steps: [
+        `First three: (${num(v[0])} + ${num(v[1])} + ${num(v[2])}) ÷ 3 = ${num(a1, 2)}.`,
+        `Last three: (${num(v[3])} + ${num(v[4])} + ${num(v[5])}) ÷ 3 = ${num(a2, 2)}.`,
+        `(${num(a2, 2)} − ${num(a1, 2)}) ÷ ${num(a1, 2)} × 100 = ${pc(r)}.`,
+      ],
+      why: `The later average is ${pc(r)} above the earlier one.`,
+    };
+  },
+  ({ c, v }, rng) => {
+    const mean = sum(v) / 6;
+    for (const d of rng.shuffle([1, 2, 3, 4]).map((k) => k * c.step)) {
+      const target = mean + d;
+      const need = 7 * target - sum(v);
+      if (need <= v[5]) continue;
+      const r = ((need - v[5]) / v[5]) * 100;
+      return {
+        topic: 'change',
+        prompt: `By what percentage must ${c.noun} rise in the next ${c.each}, compared with ${c.cats[5]}, for the average of all seven ${c.each}s to be ${c.fmt(target)}?${dpNote(r)}`,
+        value: r,
+        fmt: pc,
+        slips: [
+          [((need - v[5]) / need) * 100, `This divides by the figure needed. The rise is measured from ${c.cats[5]}.`],
+          [(d / mean) * 100, 'This is the rise in the average, not in the next figure.'],
+          [(need / v[5]) * 100, `This is the figure needed as a percentage of ${c.cats[5]}, not the rise.`],
+        ],
+        steps: [
+          `Total of the six: ${num(sum(v))}. Total needed for seven: 7 × ${num(target)} = ${num(7 * target)}.`,
+          `Next figure needed: ${num(7 * target)} − ${num(sum(v))} = ${num(need)}.`,
+          `Rise from ${c.cats[5]}: (${num(need)} − ${num(v[5])}) ÷ ${num(v[5])} × 100 = ${pc(r)}.`,
+        ],
+        why: `The next figure must be ${c.fmt(need)}, which is ${pc(r)} above ${c.cats[5]}.`,
+      };
+    }
+    return null;
+  },
+  ({ c, v }) => {
+    const rises = v.slice(1).map((n, i) => (n > v[i] ? ((n - v[i]) / v[i]) * 100 : -1));
+    const top = Math.max(...rises);
+    if (top <= 0 || rises.filter((r) => Math.abs(r - top) < 0.05).length > 1) return null;
+    const at = rises.indexOf(top);
+    const amounts = v.slice(1).map((n, i) => n - v[i]);
+    const big = amounts.indexOf(Math.max(...amounts));
+    // Only worth asking when the biggest jump on the graph is not the answer.
+    if (big === at) return null;
+    const s = spans(c);
+    return {
+      topic: 'change',
+      prompt: `Between which two ${c.each}s did ${c.noun} rise by the largest percentage?`,
+      answer: s[at],
+      ordered: s,
+      steps: [
+        'Work out each rise as a percentage of the figure it starts from.',
+        `${s[at]}: (${num(v[at + 1])} − ${num(v[at])}) ÷ ${num(v[at])} × 100 = ${pc(top)}.`,
+        `${s[big]} has the largest rise in amount, but from a higher start: (${num(v[big + 1])} − ${num(v[big])}) ÷ ${num(v[big])} × 100 = ${pc(rises[big])}.`,
+      ],
+      why: `${s[at]} has the largest percentage rise, ${pc(top)}. The biggest jump on the graph is not always the biggest percentage.`,
+    };
+  },
+];
+
+LINE_HARD.push(({ c, v }, rng) => {
+  const k = rng.shuffle([10, 20, 25, 30, 40, 50]).find((x) => possible(c, v[5] * (1 - (x / 100) ** 2)));
+  if (!k) return null;
+  const down = v[5] * (1 - k / 100);
+  const out = down * (1 + k / 100);
+  return {
+    topic: 'change',
+    prompt: `Suppose ${c.noun} fell by ${k}% in the ${c.each} after ${c.cats[5]}, then rose by ${k}% in the ${c.each} after that. What would it be then?${dpNote(out)}`,
+    value: out,
+    fmt: c.fmt,
+    slips: [
+      [v[5], 'A fall and a rise of the same percentage do not cancel out: the rise is worked out on the lower figure.'],
+      [down, 'This stops after the fall.'],
+      [v[5] * (1 - k / 100) ** 2, `This takes ${k}% off twice.`],
+    ],
+    steps: [
+      `${c.cats[5]}: ${c.fmt(v[5])}.`,
+      `After the fall: ${num(v[5])} × ${num(1 - k / 100, 2)} = ${num(down, 2)}.`,
+      `After the rise: ${num(down, 2)} × ${num(1 + k / 100, 2)} = ${num(out, 2)}.`,
+    ],
+    why: `The ${k}% rise is ${k}% of a smaller figure, so it ends ${pc((k * k) / 100)} below where it started.`,
+    formula: 'New = original × (1 − fall ÷ 100) × (1 + rise ÷ 100)',
+  };
+});
+
+const TWO_LINE_HARD: ((k: TwoLineData, rng: Rng) => Ask | null)[] = [
+  ({ c, x, y }) => {
+    const [sx, sy] = [sum(x), sum(y)];
+    const r = ((sx - sy) / sx) * 100;
+    const mean = x.reduce((s, v, j) => s + ((v - y[j]) / v) * 100, 0) / 5;
+    return {
+      topic: 'percent',
+      prompt: `Over the five ${c.each}s together, what was the ${c.gap} as a percentage of ${c.top}?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [((sx - sy) / sy) * 100, `This divides by ${c.bottom} instead of ${c.top}.`],
+        [mean, `This averages the five percentages, one for each ${c.each}. The ${c.each}s are different sizes, so add the figures first.`],
+        [(sy / sx) * 100, `This is ${c.bottom} as a percentage of ${c.top}.`],
+      ],
+      steps: [
+        `Total ${c.top}: ${num(sx)}. Total ${c.bottom}: ${num(sy)}.`,
+        `Total ${c.gap}: ${num(sx)} − ${num(sy)} = ${num(sx - sy)}.`,
+        `${num(sx - sy)} ÷ ${num(sx)} × 100 = ${pc(r)}.`,
+      ],
+      why: `Over the five ${c.each}s the ${c.gap} comes to ${pc(r)} of ${c.top}.`,
+    };
+  },
+  ({ c, x, y }) => {
+    const m = x.map((v, j) => ((v - y[j]) / v) * 100);
+    const top = Math.max(...m);
+    if (m.filter((r) => Math.abs(r - top) < 0.05).length > 1) return null;
+    const at = m.indexOf(top);
+    const gaps = x.map((v, j) => v - y[j]);
+    const big = gaps.indexOf(Math.max(...gaps));
+    if (big === at) return null;
+    return {
+      topic: 'percent',
+      prompt: `${which(c.each)} was the ${c.gap} the largest percentage of ${c.top}?`,
+      answer: c.cats[at],
+      ordered: c.cats,
+      steps: [
+        `Work out the ${c.gap} as a percentage of ${c.top} for each ${c.each}.`,
+        `${c.cats[at]}: (${num(x[at])} − ${num(y[at])}) ÷ ${num(x[at])} × 100 = ${pc(top)}, the largest.`,
+        `${c.cats[big]} has the largest ${c.gap} in amount, but it is only ${pc(m[big])} of ${c.top}.`,
+      ],
+      why: `Compare percentages, not amounts: ${c.cats[at]} has ${pc(top)}.`,
+    };
+  },
+  ({ c, x, y }, rng) => {
+    for (let t = 0; t < 40; t++) {
+      const up = rng.pick([5, 10, 15, 20]);
+      const up2 = rng.pick([5, 10, 15, 20, 25, 30]);
+      if (up === up2) continue;
+      const g0 = x[4] - y[4];
+      const nx = x[4] * (1 + up / 100);
+      const ny = y[4] * (1 + up2 / 100);
+      const g1 = nx - ny;
+      const r = ((g1 - g0) / g0) * 100;
+      if (g1 <= 0 || Math.abs(r) < 1) continue;
+      const word = r > 0 ? 'rise' : 'fall';
+      return {
+        topic: 'change',
+        prompt: `In the ${c.each} after ${c.cats[4]}, ${c.top} ${/^(units|exports)/.test(c.top) ? 'are' : 'is'} expected to rise by ${up}% and ${c.bottom} by ${up2}%. By what percentage will the ${c.gap} ${word}?${dpNote(r)}`,
+        value: Math.abs(r),
+        fmt: pc,
+        slips: [
+          [Math.abs(up - up2), 'This subtracts one percentage from the other. Work out the new figures first.'],
+          [Math.abs((g1 - g0) / g1) * 100, `This divides by the new ${c.gap}. The change is measured from ${c.cats[4]}.`],
+          [Math.abs((nx - x[4]) / g0) * 100, `This counts the rise in ${c.top} only.`],
+        ],
+        steps: [
+          `${c.cats[4]}: ${num(x[4])} − ${num(y[4])} = ${num(g0)}.`,
+          `Next ${c.each}: ${num(x[4])} × ${num(1 + up / 100, 2)} = ${num(nx, 2)}, and ${num(y[4])} × ${num(1 + up2 / 100, 2)} = ${num(ny, 2)}, leaving ${num(g1, 2)}.`,
+          `(${num(g1, 2)} − ${num(g0)}) ÷ ${num(g0)} × 100 = ${r < 0 ? '−' : ''}${pc(Math.abs(r))}.`,
+        ],
+        why: `The ${c.gap} goes from ${num(g0)} to ${num(g1, 2)}, a ${word} of ${pc(Math.abs(r))}.`,
+      };
+    }
+    return null;
+  },
+  ({ c, x, y }, rng) => {
+    const i = rng.int(0, 4);
+    const r = ((x[i] - y[i]) / y[i]) * 100;
+    return {
+      topic: 'change',
+      prompt: `By what percentage would ${c.bottom} in ${c.cats[i]} have had to rise for the ${c.gap} to fall to zero?${dpNote(r)}`,
+      value: r,
+      fmt: pc,
+      slips: [
+        [((x[i] - y[i]) / x[i]) * 100, `This divides by ${c.top}. The rise is measured from ${c.bottom}.`],
+        [(x[i] / y[i]) * 100, `This is ${c.top} as a percentage of ${c.bottom}, not the rise needed.`],
+        [((x[i] - y[i]) / ((x[i] + y[i]) / 2)) * 100, 'This measures the gap against the average of the two lines.'],
+      ],
+      steps: [
+        `${c.cats[i]}: ${c.top} ${num(x[i])}, ${c.bottom} ${num(y[i])}, so the ${c.gap} is ${num(x[i] - y[i])}.`,
+        `${cap(c.bottom)} must rise by ${num(x[i] - y[i])} to match ${c.top}.`,
+        `${num(x[i] - y[i])} ÷ ${num(y[i])} × 100 = ${pc(r)}.`,
+      ],
+      why: `A rise of ${num(x[i] - y[i])} on ${num(y[i])} is ${pc(r)}.`,
+    };
+  },
+];
+
+/** The same list at every level: these templates are only ever built at the Hard level. */
+function every<K>(list: ((k: K, rng: Rng) => Ask | null)[]): Record<Tier, ((k: K, rng: Rng) => Ask | null)[]> {
+  return { 1: list, 2: list, 3: list };
+}
+
+/** Multi-step questions on the same charts, for Hard and Extreme tests only. */
+export const hardQuickTemplates: GroupTemplate[] = [
+  ...PIES.map((c) => quickTemplate(`hard-pie-${c.id}`, (rng) => pieData(c, rng, 3), pieChart, every(PIE_HARD))),
+  ...BARS.map((c) => quickTemplate(`hard-bar-${c.id}`, (rng) => barData(c, rng), barChart, every(BAR_HARD))),
+  ...PAIRS.map((c) => quickTemplate(`hard-pair-${c.id}`, (rng) => pairData(c, rng), pairChart, every(PAIR_HARD))),
+  ...LINES.map((c) => quickTemplate(`hard-line-${c.id}`, (rng) => lineData(c, rng, 3), lineChart, every(LINE_HARD))),
+  ...TWO_LINES.map((c) => quickTemplate(`hard-lines-${c.id}`, (rng) => twoLineData(c, rng), twoLineChart, every(TWO_LINE_HARD))),
+];
 
 export const quickTemplates: GroupTemplate[] = [...pieTemplates, ...barTemplates, ...pairTemplates, ...lineTemplates, ...twoLineTemplates];

@@ -32,6 +32,10 @@ Single subjects come in Easy, Normal, Hard and Extreme. Mock tests come in Norma
 - **On-screen calculator** in numerical tests.
 - **Results:** score, percentage, correct, incorrect and unanswered counts, and time used, with a breakdown by section for mocks.
 - **Answer review:** every question shows the candidate's answer, the correct answer and a worked solution. The review can be filtered by status and printed or saved as a PDF.
+- **Weak areas:** the results page lists the topics missed, and one button builds a 10-question practice set on the weakest three, at the same level and pace.
+- **Time review:** after submitting, a chart shows the time spent on each question, with the longest ones and advice on pacing.
+- **Your scores:** finished tests are ranked best first, kept in the browser only, and can be cleared at any time. Practice sets are not added.
+- **Countdown** to the next test on the first page.
 - **Fresh questions on every attempt:**
   - Numerical and abstract questions are generated from templates, so each attempt gets new data, charts and patterns.
   - Reading and general knowledge questions the candidate has not seen yet come first.
@@ -39,10 +43,10 @@ Single subjects come in Easy, Normal, Hard and Extreme. Mock tests come in Norma
 
 ## The question bank
 
-- 378 four-option reading questions on 189 short passages
+- 390 four-option reading questions on 189 short passages
 - 336 True, False or Cannot say statements on 84 passages
 - 885 general knowledge questions
-- 56 quick chart templates and 26 data set templates
+- 56 quick chart templates, 56 harder multi-step ones for Hard and Extreme, and 26 data set templates
 - 35 abstract pattern families
 
 `npm run validate` prints the current figures.
@@ -58,6 +62,10 @@ npm run build      # type-check and build to dist/
 npm run preview    # serve the production build
 npm run validate   # check every question in the bank (see below)
 ```
+
+## Change the countdown
+
+Edit the opening and closing times in `src/data/testDate.ts`. The countdown disappears by itself once the test has closed.
 
 ## Deploy to Vercel
 
@@ -82,10 +90,12 @@ src/
   lib/
     engine.ts               Picks questions, rebuilds a test after a refresh, marks it
     attempt.ts              Sections, deadlines and moving from one section to the next
+    topics.ts               Works out the topic of each question
+    results.ts              Weak topics, time review and score ranking
     options.ts              Builds answer options and distractors
     storage.ts              sessionStorage and localStorage (browser only)
   components/               Charts, figures, question numbers, calculator, dialogs
-  screens/                  Welcome, subject, difficulty, instructions, test, results
+  screens/                  Welcome, subject, difficulty, instructions, test, results, scores
 scripts/validate-questions.ts
 source_materials/           Local reference material (the PDF is git-ignored)
 ```
@@ -142,6 +152,8 @@ This checks:
 - Every question has an explanation, and reading questions quote words that are really in the passage.
 - Every template builds valid questions for hundreds of seeds at every tier.
 - Every test builds the right number of questions at every difficulty, with no repeats.
+- Every topic can fill a practice set with questions on that topic.
+- Timing, weak topics and score ranking are worked out correctly.
 - No letter is the right answer much more often than the others.
 
 Run it after any change to the questions.

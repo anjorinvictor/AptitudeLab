@@ -12,6 +12,7 @@ import { createRng } from '../lib/rng';
 import { LETTERS } from '../lib/format';
 import { FAMILIES, type Family } from './abstract/families';
 import { sameFigure } from './abstract/shapes';
+import { figureTopic } from './topicNames';
 
 function buildQuestion(family: Family, seed: number, _level: Tier): QuestionGroup {
   const rng = createRng(seed);
@@ -45,6 +46,7 @@ function buildQuestion(family: Family, seed: number, _level: Tier): QuestionGrou
   const question: Question = {
     id: `${id}-1`,
     category: 'abstract',
+    topic: figureTopic(family.id),
     prompt,
     sequence,
     options,

@@ -1,5 +1,6 @@
 import { Check, Minus, X } from 'lucide-react';
 import { FigureView } from '../components/figures/FigureView';
+import { duration } from '../lib/format';
 import type { Question, QuestionStatus } from '../types';
 
 const STATUS: Record<QuestionStatus, { label: string; cls: string; Icon: typeof Check }> = {
@@ -27,14 +28,16 @@ const WHY_WRONG: Partial<Record<Question['category'], string>> = {
 
 interface Props {
   number: number;
-  /** General knowledge: the topic, so a candidate can see what to revise. */
+  /** What the question tests, so a candidate can see what to revise. */
   topic?: string;
+  /** Time spent on it, when the attempt kept timing. */
+  ms?: number;
   question: Question;
   given?: string;
   status: QuestionStatus;
 }
 
-export function ReviewItem({ number, topic, question: q, given, status }: Props) {
+export function ReviewItem({ number, topic, ms, question: q, given, status }: Props) {
   const correctOption = q.options.find((o) => o.id === q.answer)!;
   const givenOption = q.options.find((o) => o.id === given);
   const hasFigures = q.options.some((o) => o.figure);
@@ -46,9 +49,10 @@ export function ReviewItem({ number, topic, question: q, given, status }: Props)
   return (
     <article className="print-break rounded-[10px] border border-line bg-paper" aria-labelledby={`rq-${q.id}`}>
       <header className="flex items-center justify-between gap-4 border-b border-line px-4 py-4 sm:px-6">
-        <h3 id={`rq-${q.id}`} className="text-[15px] font-semibold">
+        <h3 id={`rq-${q.id}`} tabIndex={-1} className="scroll-mt-6 text-[15px] font-semibold">
           Question {number}
           {topic && <span className="font-normal text-muted">, {topic}</span>}
+          {!!ms && <span className="tabular block text-[13px] font-normal text-muted">{duration(ms)}</span>}
         </h3>
         <StatusBadge status={status} />
       </header>

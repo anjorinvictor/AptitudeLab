@@ -1,7 +1,7 @@
 // The tests on the site and the difficulty levels. Change durations and
 // question counts here; everything else adapts.
 
-import type { Difficulty, SectionConfig, TestConfig, TestId, Track } from '../types';
+import type { Attempt, Difficulty, SectionConfig, TestConfig, TestId, Track } from '../types';
 
 export interface TrackConfig {
   id: Track;
@@ -191,11 +191,31 @@ export const levelSummary = (t: TestConfig, d: Difficulty) => (t.track === 'drag
  * those questions would get at the standard pace.
  */
 export function sectionShape(s: SectionConfig, d: Difficulty): { questionCount: number; durationMs: number } {
-  const standardMs = s.durationMinutes * 60_000;
-  if (d !== 'extreme') return { questionCount: s.questionCount, durationMs: standardMs };
+  const standardMs = Math.round(s.durationMinutes * 60_000);
+  if (d !== 'extreme' || s.exact) return { questionCount: s.questionCount, durationMs: standardMs };
   const questionCount = Math.ceil(s.questionCount * 1.5);
   const perQuestion = standardMs / s.questionCount;
   return { questionCount, durationMs: Math.round((perQuestion * questionCount) / 2) };
+}
+
+/** Questions in a practice set on weak topics. */
+export const PRACTICE_QUESTIONS = 10;
+
+/**
+ * The test an attempt is sitting: one of the tests above, or a practice set
+ * on weak topics from one of its sections, at that section's pace.
+ */
+export function testFor(a: Pick<Attempt, 'testId' | 'difficulty' | 'practice'>): TestConfig {
+  const test = testById(a.testId);
+  if (!a.practice) return test;
+  const from = test.sections[a.practice.section] ?? test.sections[0];
+  const shape = sectionShape(from, a.difficulty);
+  const msEach = shape.durationMs / shape.questionCount;
+  return {
+    ...test,
+    title: `${from.title} practice`,
+    sections: [{ ...from, questionCount: PRACTICE_QUESTIONS, durationMinutes: (msEach * PRACTICE_QUESTIONS) / 60_000, topics: a.practice.topics, exact: true }],
+  };
 }
 
 /** The same, added up over every section of a test. */

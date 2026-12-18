@@ -1,11 +1,14 @@
 import { Printer, RotateCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { LEVEL_LABEL, testById, trackById } from '../data/assessments';
+import { LEVEL_LABEL, sectionShape, testFor, trackById } from '../data/assessments';
 import { SiteFooter, TopBar } from '../components/Brand';
 import { ExhibitList } from '../components/exhibits/ExhibitView';
 import { addScores, score, type ScoreSummary } from '../lib/engine';
 import { duration, num } from '../lib/format';
-import type { Attempt, QuestionStatus, SectionConfig, TestItem } from '../types';
+import { sectionUsed, timeReview, topicResults, type QuestionTime, type TimeReview, type TopicResult } from '../lib/results';
+import { topicOf } from '../lib/topics';
+import type { Attempt, Practice, QuestionStatus, SectionConfig, TestItem } from '../types';
+import { TimeSection, WeakAreas } from './ImproveSections';
 import { ReviewItem } from './ReviewItem';
 
 type Filter = 'all' | QuestionStatus;
@@ -15,8 +18,11 @@ interface Props {
   /** The questions of each section, in order. */
   sections: TestItem[][];
   onRetake: () => void;
+  /** Starts a short set on weak topics. */
+  onPractise: (practice: Practice) => void;
   onChooseAnother: () => void;
   onHome: () => void;
+  onScores: () => void;
 }
 
 /** One section with its marks and timing. */
@@ -28,23 +34,29 @@ interface Part {
   allowed: number;
   used: number;
   ranOut: boolean;
+  topics: TopicResult[];
+  /** Missing when the attempt kept no timing. */
+  time: TimeReview | null;
 }
 
-export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, onHome }: Props) {
-  const test = testById(attempt.testId);
+export function ResultsScreen({ attempt, sections, onRetake, onPractise, onChooseAnother, onHome, onScores }: Props) {
+  const test = useMemo(() => testFor(attempt), [attempt]);
   const parts = useMemo<Part[]>(
     () =>
       sections.map((items, i) => {
         const a = attempt.sections[i];
         const allowed = a.endsAt - a.startedAt;
+        const marks = score(items, a.answers);
         return {
           config: test.sections[i],
           items,
           answers: a.answers,
-          score: score(items, a.answers),
+          score: marks,
           allowed,
-          used: Math.min(allowed, (a.submittedAt ?? a.endsAt) - a.startedAt),
+          used: sectionUsed(a),
           ranOut: a.autoSubmitted ?? false,
+          topics: topicResults(items, marks.statusById, a.spent),
+          time: timeReview(items, a, marks.statusById),
         };
       }),
     [sections, attempt, test],
@@ -56,6 +68,7 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
 
   const [filter, setFilter] = useState<Filter>('all');
   const [tab, setTab] = useState(0);
+  const [timeTab, setTimeTab] = useState(0);
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
     const done = () => setPrinting(false);
@@ -69,6 +82,26 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
     // Let React render every question before the print dialog opens.
     window.setTimeout(() => window.print(), 50);
   };
+
+  /** Opens a question in the answer review below. */
+  const showQuestion = (section: number, q: QuestionTime) => {
+    setTab(section);
+    setFilter('all');
+    // Let React render the section before moving to the question.
+    window.setTimeout(() => {
+      const heading = document.getElementById(`rq-${q.item.question.id}`);
+      heading?.scrollIntoView({ block: 'start' });
+      heading?.focus({ preventScroll: true });
+    }, 50);
+  };
+
+  /** "10 questions, 6 min 40 s": the practice set a section would give. */
+  const practiceSize = (section: number) => {
+    const set = testFor({ testId: attempt.testId, difficulty: attempt.difficulty, practice: { section, topics: [] } }).sections[0];
+    const shape = sectionShape(set, attempt.difficulty);
+    return `${shape.questionCount} questions, ${duration(shape.durationMs)}`;
+  };
+  const timed = parts[timeTab].time;
 
   const counted = parts[tab].score;
   const counts: Record<Filter, number> = { all: counted.total, correct: counted.correct, incorrect: counted.incorrect, unanswered: counted.unanswered };
@@ -86,12 +119,13 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
   ];
 
   const level = `${LEVEL_LABEL[attempt.difficulty]} difficulty`;
-  const taken =
-    test.track === 'dragnet' ? `${test.title} assessment, ${level}` : mock ? `${trackById('mock').title}: ${test.title}, ${level}` : `${test.title}, last test format, ${level}`;
+  const taken = attempt.practice
+    ? `${test.title}, ${level}: ${attempt.practice.topics.join(', ')}`
+    : test.track === 'dragnet' ? `${test.title} assessment, ${level}` : mock ? `${trackById('mock').title}: ${test.title}, ${level}` : `${test.title}, last test format, ${level}`;
 
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <TopBar onHome={onHome} />
+      <TopBar onHome={onHome} onScores={onScores} />
       <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 sm:px-8 py-8 sm:py-12">
         <section className="panel overflow-hidden" aria-labelledby="result-heading">
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -156,7 +190,7 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
               Review answers
             </a>
             <button type="button" className="btn btn-secondary" onClick={onRetake}>
-              <RotateCcw className="size-4" aria-hidden /> Retake with new questions
+              <RotateCcw className="size-4" aria-hidden /> {attempt.practice ? 'Practise these again' : 'Retake with new questions'}
             </button>
             <button type="button" className="btn btn-secondary" onClick={onChooseAnother}>
               Choose another assessment
@@ -169,8 +203,41 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
 
         <p className="mt-4 text-[13.5px] text-muted">
           Scoring: one mark for each correct answer, none deducted for wrong or blank answers. Percentage = correct answers ÷ total questions × 100. Employers set
-          their own pass marks, so this score is a guide to your progress, not a prediction.
+          their own pass marks, so this score is a guide to your progress, not a prediction.{' '}
+          {attempt.practice ? 'Practice sets are not added to Your scores.' : 'This result is saved in Your scores, on this device only.'}
         </p>
+
+        <section className="mt-14" aria-labelledby="weak-heading">
+          <h2 id="weak-heading" className="text-[24px] font-semibold tracking-[-0.01em]">
+            Your weak areas
+          </h2>
+          <p className="mt-1 text-[15px] text-ink-soft">The topics you missed, most missed first. Questions you never opened are not counted.</p>
+          <div className="mt-6 space-y-4">
+            {parts.map((p, i) => (
+              <WeakAreas
+                key={p.config.title}
+                title={mock ? p.config.title : undefined}
+                topics={p.topics}
+                practiceSize={practiceSize(attempt.practice?.section ?? i)}
+                // A practice set keeps the section of the test it came from.
+                onPractise={(topics) => onPractise({ section: attempt.practice?.section ?? i, topics })}
+              />
+            ))}
+          </div>
+        </section>
+
+        {timed && (
+          <section className="mt-14" aria-labelledby="time-heading">
+            <h2 id="time-heading" className="text-[24px] font-semibold tracking-[-0.01em]">
+              How you used your time
+            </h2>
+            <p className="mt-1 text-[15px] text-ink-soft">Choose a question to see its answer and explanation.</p>
+            {mock && <SectionTabs parts={parts} tab={timeTab} onTab={setTimeTab} label="Time by section" />}
+            <div className="mt-6">
+              <TimeSection key={timeTab} review={timed} category={parts[timeTab].config.category} onShow={(q) => showQuestion(timeTab, q)} />
+            </div>
+          </section>
+        )}
 
         <section id="review" className="mt-14 scroll-mt-6" aria-labelledby="review-heading">
           <div className="flex flex-wrap items-end justify-between gap-4">
@@ -195,21 +262,7 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
             </div>
           </div>
 
-          {mock && (
-            <div className="no-print mt-6 flex gap-6 overflow-x-auto border-b border-line" role="group" aria-label="Sections">
-              {parts.map((p, i) => (
-                <button
-                  key={p.config.title}
-                  type="button"
-                  aria-pressed={tab === i}
-                  onClick={() => setTab(i)}
-                  className={`tabular -mb-px border-b-2 pb-2.5 text-[15px] font-semibold whitespace-nowrap transition-colors ${tab === i ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`}
-                >
-                  {p.config.title}
-                </button>
-              ))}
-            </div>
-          )}
+          {mock && <SectionTabs parts={parts} tab={tab} onTab={setTab} label="Sections" />}
 
           {parts.map((p, i) =>
             printing || tab === i ? (
@@ -222,6 +275,25 @@ export function ResultsScreen({ attempt, sections, onRetake, onChooseAnother, on
         </section>
       </main>
       <SiteFooter />
+    </div>
+  );
+}
+
+/** Switches between the sections of a mock test. */
+function SectionTabs({ parts, tab, onTab, label }: { parts: Part[]; tab: number; onTab: (i: number) => void; label: string }) {
+  return (
+    <div className="no-print mt-6 flex gap-6 overflow-x-auto border-b border-line" role="group" aria-label={label}>
+      {parts.map((p, i) => (
+        <button
+          key={p.config.title}
+          type="button"
+          aria-pressed={tab === i}
+          onClick={() => onTab(i)}
+          className={`tabular -mb-px border-b-2 pb-2.5 text-[15px] font-semibold whitespace-nowrap transition-colors ${tab === i ? 'border-ink text-ink' : 'border-transparent text-muted hover:text-ink'}`}
+        >
+          {p.config.title}
+        </button>
+      ))}
     </div>
   );
 }
@@ -267,7 +339,7 @@ function SectionTable({ parts }: { parts: Part[] }) {
 }
 
 function SectionReview({ part, filter }: { part: Part; filter: Filter }) {
-  const { items, answers, score: s } = part;
+  const { items, answers, score: s, time } = part;
 
   // Group consecutive items that share a passage or data set, so each is shown once.
   const runs = useMemo(() => {
@@ -322,7 +394,8 @@ function SectionReview({ part, filter }: { part: Part; filter: Filter }) {
               <ReviewItem
                 key={it.question.id}
                 number={it.number}
-                topic={it.question.category === 'general' ? g.title : undefined}
+                topic={topicOf(it.question, g)}
+                ms={time?.questions[it.number - 1]?.ms}
                 question={it.question}
                 given={answers[it.question.id]}
                 status={s.statusById[it.question.id]}

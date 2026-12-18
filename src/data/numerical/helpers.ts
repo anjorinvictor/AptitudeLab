@@ -35,6 +35,8 @@ interface QArgs {
   solution: string[];
   formula?: string;
   wrong?: Partial<Record<OptionId, string>>;
+  /** The skill it tests, shown on the results page. */
+  topic?: string;
 }
 
 export function numericalQuestion(a: QArgs): Question {
@@ -49,6 +51,7 @@ export function numericalQuestion(a: QArgs): Question {
       : a.explanation,
     solution: a.built.noneCorrect ? [...a.solution, `${a.built.noneCorrect} is not listed, so choose None of these.`] : a.solution,
     formula: a.formula,
+    topic: a.topic,
     wrongAnswerNotes: a.built.noneCorrect ? { ...noneNotes(a.built), ...a.wrong } : a.wrong,
     provenance: { kind: 'generated', note: 'Generated practice set in the style of the Dragnet numerical tests.' },
   };
